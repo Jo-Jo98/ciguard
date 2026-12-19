@@ -5,7 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-**Highlights:** detection and grading overhaul for the audit use case. A head-to-head against zizmor 1.33.1 on five workflows (four with textbook weaknesses) showed ciguard grading all five A, including a workflow with a remote-code-execution script injection that scored 100. This change set closes that gap: three new GitHub Actions rules, severity ceilings on the grade, a recalibrated Critical tier, zizmor as an optional second engine, and a pipeline map that draws the flow on all three platforms. Test count: 1004 to 1155.
+**Highlights:** detection and grading overhaul for the audit use case. A head-to-head against zizmor 1.33.1 on five workflows (four with textbook weaknesses) showed ciguard grading all five A, including a workflow with a remote-code-execution script injection that scored 100. This change set closes that gap: three new GitHub Actions rules, severity ceilings on the grade, a recalibrated Critical tier, zizmor as an optional second engine, and a pipeline map that draws the flow on all three platforms. Test count: 1004 to 1252.
+
+### Security
+
+Found while reproducing fuzz finding [#46](https://github.com/Jo-Jo98/ciguard/issues/46). All three affect every release up to and including 0.11.2.
+
+- **A pipeline file ciguard could not read passed the gate.** `scan-repo` listed such a file as `ERR`, then reported "No findings", `PASS`, exit 0, whatever `--fail-on` said. The GitHub App posted a green check. A gate now fails when any pipeline file was not scanned: `scan-repo --fail-on <level>` exits 1 and says why, the App's Check Run concludes `failure`, and its PR comment lists the files. `scan_repo()` returns `files_errored` and `unscanned`. Without `--fail-on` the exit code is unchanged and a warning is printed.
+- **One line could make a working pipeline unreadable to ciguard.** PyYAML reads `BUILD_DATE: 2026-02-30` as a timestamp, fails to build it, and refuses the whole file; GitLab CI and GitHub Actions read it as a string and run the pipeline. Together with the point above, adding that line to a workflow with two Critical and four High findings turned `FAIL`, exit 1 into "No findings", `PASS`, exit 0. Every YAML load now goes through `ciguard.safe_yaml`, whose loader keeps typed scalars when they convert and reads them as plain text when they do not, as the CI platforms do.
+- **Alias-expansion denial of service ("billion laughs").** A 488-byte file of nested YAML aliases cost the GitLab parser 17 seconds and 1.4 GB; one level deeper did not finish. The 10 MB file-size limit, which a comment said covered this, does not: the file is small. `safe_yaml.load` measures a document as it would be with every alias followed, before building anything, and refuses one over 1,000,000 values. This matters most where ciguard scans input it does not control: the GitHub App and the web upload.
+
+### Fixed (fuzzing)
+
+- **Fuzz finding #46 (2026-06-28, exit code 77).** The crashing input could not be recovered: the run's artifact and logs had both expired before triage. Reproduction found two inputs that produce that exit. An explicitly tagged empty number (`!!int`, `!!float ''`) makes PyYAML raise a bare `IndexError`, which is neither a `yaml.YAMLError` nor in the harness's expected set. And the alias-expansion file above exhausts memory. Both are fixed; which one the fuzzer hit that day is not known.
+- **The harness now fuzzes ciguard's YAML loading, not PyYAML's.** It called `yaml.safe_load` itself before handing a dict to the parsers, so the product's own loading path was never under test. The targets moved to `tests/fuzz/targets.py`, load text the way `parse_file` does, and import without atheris, so `tests/test_fuzz_regressions.py` replays crashing payloads through the same code.
+- **A fuzz crash can no longer be lost.** The issue the workflow opens now carries the end of the fuzz log (the traceback) and the crashing input as base64, and the artifact is kept for 90 days instead of 30. The dispatch input is validated as a number and passed through the environment, and the checkout no longer leaves its token on disk.
 
 ### Changed (behaviour: read before upgrading)
 
