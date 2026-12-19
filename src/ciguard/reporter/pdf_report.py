@@ -649,7 +649,8 @@ class PDFReporter:
                     HRFlowable(width="100%", thickness=1, color=_MID_GREY),
                     Spacer(1, 0.3*cm),
                     Paragraph(
-                        "Findings mapped to ISO 27001, SOC 2, and NIST CSF controls.",
+                        "Control references for each finding. Editions: "
+                        + "; ".join(getattr(report, "compliance_editions", {}).values()) + ".",
                         styles["Normal"]
                     ),
                     Spacer(1, 0.4*cm)]
@@ -668,9 +669,9 @@ class PDFReporter:
             return elements
 
         frameworks = [
-            ("ISO 27001", sorted(iso_refs)),
-            ("SOC 2",     sorted(soc2_refs)),
-            ("NIST CSF",  sorted(nist_refs)),
+            ("ISO 27001:2022", sorted(iso_refs)),
+            ("SOC 2",          sorted(soc2_refs)),
+            ("NIST CSF 2.0",   sorted(nist_refs)),
         ]
         rows = [["Framework", "Controls Impacted"]]
         for name, refs in frameworks:

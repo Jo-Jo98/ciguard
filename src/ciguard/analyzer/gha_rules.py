@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 from typing import Callable, List
 
+from .. import compliance as controls
 from ..models.pipeline import (
     Category,
     ComplianceMapping,
@@ -53,9 +54,9 @@ def rule_gha_pipe_001(wf: Workflow) -> List[Finding]:
     """GHA-PIPE-001: Job container or service container without a pinned image."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.14.2.2"],
+        iso_27001=list(controls.UNPINNED_IMAGE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-1", "ID.RA-1"],
+        nist=list(controls.UNPINNED_IMAGE.nist),
     )
 
     for job in wf.jobs:
@@ -116,9 +117,9 @@ def rule_gha_iam_001(wf: Workflow) -> List[Finding]:
     """GHA-IAM-001: Hardcoded secret in any `env:` block."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.3", "A.10.1.1"],
+        iso_27001=list(controls.SECRET.iso),
         soc2=["CC6.1", "CC6.7"],
-        nist=["PR.AC-1", "PR.DS-5"],
+        nist=list(controls.SECRET.nist),
     )
 
     def check(env: dict, location: str) -> None:
@@ -174,9 +175,9 @@ def rule_gha_iam_004(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.2.3", "A.9.4.1"],
+        iso_27001=list(controls.PERMISSIONS.iso),
         soc2=["CC6.1", "CC6.3"],
-        nist=["PR.AC-4", "PR.AC-6"],
+        nist=list(controls.PERMISSIONS.nist),
     )
 
     def is_excessive(perms) -> bool:
@@ -238,9 +239,9 @@ def rule_gha_run_002(wf: Workflow) -> List[Finding]:
     """GHA-RUN-002: Service container running with --privileged or as DinD."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.13.1.3", "A.14.2.5"],
+        iso_27001=list(controls.PRIVILEGED_CONTAINER.iso),
         soc2=["CC6.6", "CC7.1"],
-        nist=["PR.PT-3", "PR.AC-4"],
+        nist=list(controls.PRIVILEGED_CONTAINER.nist),
     )
 
     privileged_re = re.compile(r"--privileged", re.I)
@@ -333,9 +334,9 @@ def rule_gha_dep_001(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.2", "A.14.2.2"],
+        iso_27001=list(controls.DEPLOY_GOVERNANCE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-3", "PR.AC-4"],
+        nist=list(controls.DEPLOY_GOVERNANCE.nist),
     )
 
     for job in wf.jobs:
@@ -379,9 +380,9 @@ def rule_gha_sc_001(wf: Workflow) -> List[Finding]:
     """GHA-SC-001: `run:` contains a fetch-and-execute shell pattern."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.14.2.5"],
+        iso_27001=list(controls.FETCH_AND_EXECUTE.iso),
         soc2=["CC6.1", "CC8.1"],
-        nist=["PR.IP-1", "PR.DS-6"],
+        nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
     for job in wf.jobs:
@@ -426,9 +427,9 @@ def rule_gha_sc_002(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.14.2.5"],
+        iso_27001=list(controls.THIRD_PARTY_CODE.iso),
         soc2=["CC6.6", "CC6.1"],
-        nist=["ID.SC-3", "PR.IP-2"],
+        nist=list(controls.THIRD_PARTY_CODE.nist),
     )
 
     sha_re = re.compile(r"^[0-9a-f]{40}$", re.I)
@@ -500,9 +501,9 @@ def rule_gha_pipe_002(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.4", "A.14.2.5"],
+        iso_27001=list(controls.PRIVILEGED_TRIGGER.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-4", "PR.IP-1"],
+        nist=list(controls.PRIVILEGED_TRIGGER.nist),
     )
 
     if not wf.has_event("pull_request_target"):
@@ -560,9 +561,9 @@ def rule_gha_iam_005(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.2.3", "A.9.4.1"],
+        iso_27001=list(controls.PERMISSIONS.iso),
         soc2=["CC6.1", "CC6.3"],
-        nist=["PR.AC-4", "PR.AC-6"],
+        nist=list(controls.PERMISSIONS.nist),
     )
 
     workflow_has = wf.permissions is not None
@@ -613,9 +614,9 @@ def rule_gha_iam_006(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.3", "A.14.2.5"],
+        iso_27001=list(controls.TOKEN_PERSISTED.iso),
         soc2=["CC6.1", "CC6.7"],
-        nist=["PR.AC-1", "PR.DS-5"],
+        nist=list(controls.TOKEN_PERSISTED.nist),
     )
 
     if not wf.has_event("pull_request_target"):
@@ -671,9 +672,9 @@ def rule_gha_run_003(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.13.1.3", "A.14.2.5"],
+        iso_27001=list(controls.RUNNER_ISOLATION.iso),
         soc2=["CC6.6", "CC7.1"],
-        nist=["PR.PT-3", "PR.AC-4"],
+        nist=list(controls.RUNNER_ISOLATION.nist),
     )
 
     for job in wf.jobs:
@@ -732,9 +733,9 @@ def rule_gha_sc_003(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.3", "A.12.5.1"],
+        iso_27001=list(controls.SECRETS_TO_THIRD_PARTY.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["ID.SC-3", "PR.IP-2"],
+        nist=list(controls.SECRETS_TO_THIRD_PARTY.nist),
     )
 
     sha_re = re.compile(r"^[0-9a-f]{40}$", re.I)
@@ -857,9 +858,9 @@ def rule_gha_pipe_003(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.14.2.5", "A.9.4.4"],
+        iso_27001=list(controls.SCRIPT_INJECTION.iso),
         soc2=["CC6.1", "CC8.1"],
-        nist=["PR.IP-1", "PR.DS-6"],
+        nist=list(controls.SCRIPT_INJECTION.nist),
     )
 
     privileged = [e for e in _PRIVILEGED_TRIGGERS if wf.has_event(e)]
@@ -956,9 +957,9 @@ def rule_gha_pipe_004(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.4", "A.14.2.5"],
+        iso_27001=list(controls.PRIVILEGED_TRIGGER.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-4", "PR.IP-1"],
+        nist=list(controls.PRIVILEGED_TRIGGER.nist),
     )
 
     triggers = [e for e in ("pull_request_target", "workflow_run") if wf.has_event(e)]
@@ -1032,9 +1033,9 @@ def rule_gha_pipe_005(wf: Workflow) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.4", "A.14.2.5"],
+        iso_27001=list(controls.PRIVILEGED_TRIGGER.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-4", "PR.DS-6"],
+        nist=list(controls.PRIVILEGED_TRIGGER.nist),
     )
 
     if not wf.has_event("workflow_run"):

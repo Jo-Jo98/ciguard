@@ -47,6 +47,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
+from .. import compliance as controls
 from ..models.pipeline import Category, ComplianceMapping, Finding, Severity
 
 log = logging.getLogger(__name__)
@@ -95,15 +96,16 @@ _CATEGORY = {
     "self-hosted-runner": Category.RUNNER_SECURITY,
 }
 
-# Compliance mapping per category, matching what ciguard's native GitHub
-# Actions rules cite for the same category.
+# Control references per category: the weakness in `ciguard.compliance` that
+# best describes what zizmor audits in that category report. SOC 2 criteria
+# match what ciguard's native GitHub Actions rules cite for the category.
 _COMPLIANCE = {
-    Category.PIPELINE_INTEGRITY: (["A.14.2.5", "A.9.4.4"], ["CC6.1", "CC8.1"], ["PR.IP-1", "PR.DS-6"]),
-    Category.IDENTITY_ACCESS: (["A.9.2.3", "A.9.4.1"], ["CC6.1", "CC6.3"], ["PR.AC-4", "PR.AC-6"]),
-    Category.SUPPLY_CHAIN: (["A.12.5.1", "A.14.2.5"], ["CC6.6", "CC6.1"], ["ID.SC-3", "PR.IP-2"]),
-    Category.ARTIFACT_HANDLING: (["A.12.5.1", "A.14.2.2"], ["CC8.1", "CC7.1"], ["PR.IP-1", "PR.DS-6"]),
-    Category.RUNNER_SECURITY: (["A.13.1.3", "A.14.2.5"], ["CC6.6", "CC7.1"], ["PR.PT-3", "PR.AC-4"]),
-    Category.DEPLOYMENT_GOVERNANCE: (["A.12.1.2", "A.14.2.2"], ["CC8.1", "CC7.1"], ["PR.IP-3", "PR.AC-4"]),
+    Category.PIPELINE_INTEGRITY: (controls.SCRIPT_INJECTION, ["CC6.1", "CC8.1"]),
+    Category.IDENTITY_ACCESS: (controls.PERMISSIONS, ["CC6.1", "CC6.3"]),
+    Category.SUPPLY_CHAIN: (controls.THIRD_PARTY_CODE, ["CC6.6", "CC6.1"]),
+    Category.ARTIFACT_HANDLING: (controls.UNPINNED_IMAGE, ["CC8.1", "CC7.1"]),
+    Category.RUNNER_SECURITY: (controls.RUNNER_ISOLATION, ["CC6.6", "CC7.1"]),
+    Category.DEPLOYMENT_GOVERNANCE: (controls.DEPLOY_GOVERNANCE, ["CC8.1", "CC7.1"]),
 }
 
 # Audits whose matched snippet can itself be a secret. Their evidence
@@ -291,7 +293,7 @@ def _to_finding(
     evidence = "; ".join(part for part in (annotation, snippet) if part) or ident
 
     category = _CATEGORY.get(ident, Category.PIPELINE_INTEGRITY)
-    iso, soc2, nist = _COMPLIANCE[category]
+    weakness, soc2 = _COMPLIANCE[category]
     desc = str(raw.get("desc") or ident).strip()
     url = str(raw.get("url") or f"https://docs.zizmor.sh/audits/#{ident}")
 
@@ -312,7 +314,9 @@ def _to_finding(
         location=location,
         evidence=evidence,
         remediation=f"Follow zizmor's guidance for `{ident}`: {url}",
-        compliance=ComplianceMapping(iso_27001=iso, soc2=soc2, nist=nist),
+        compliance=ComplianceMapping(
+            iso_27001=list(weakness.iso), soc2=list(soc2), nist=list(weakness.nist),
+        ),
         source=SOURCE,
     )
 

@@ -3,12 +3,10 @@
     "category": "Artifact Handling",
     "compliance": {
       "iso_27001": [
-        "A.8.3.1",
-        "A.11.2.7"
+        "A.8.10"
       ],
       "nist": [
-        "PR.DS-3",
-        "PR.IP-6"
+        "ID.AM-08"
       ],
       "soc2": [
         "CC6.5",
@@ -31,11 +29,10 @@
     "category": "Artifact Handling",
     "compliance": {
       "iso_27001": [
-        "A.8.3.1",
-        "A.12.4.1"
+        "A.8.12"
       ],
       "nist": [
-        "PR.DS-3"
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.5"
@@ -57,12 +54,10 @@
     "category": "Artifact Handling",
     "compliance": {
       "iso_27001": [
-        "A.12.2.1",
-        "A.14.2.6"
+        "A.8.24"
       ],
       "nist": [
-        "PR.DS-6",
-        "DE.CM-4"
+        "PR.DS-01"
       ],
       "soc2": [
         "CC7.1"
@@ -84,12 +79,11 @@
     "category": "Deployment Governance",
     "compliance": {
       "iso_27001": [
-        "A.12.1.2",
-        "A.14.2.2"
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-3",
-        "DE.CM-3"
+        "ID.RA-07",
+        "PR.AA-05"
       ],
       "soc2": [
         "CC8.1",
@@ -112,12 +106,11 @@
     "category": "Deployment Governance",
     "compliance": {
       "iso_27001": [
-        "A.12.1.2",
-        "A.14.2.2"
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-3",
-        "RS.MI-1"
+        "ID.RA-07",
+        "PR.AA-05"
       ],
       "soc2": [
         "CC8.1",
@@ -140,12 +133,11 @@
     "category": "Deployment Governance",
     "compliance": {
       "iso_27001": [
-        "A.12.1.2",
-        "A.14.2.2"
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-3",
-        "PR.AC-4"
+        "ID.RA-07",
+        "PR.AA-05"
       ],
       "soc2": [
         "CC8.1",
@@ -167,12 +159,12 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.4.3",
-        "A.10.1.1"
+        "A.5.17",
+        "A.8.24"
       ],
       "nist": [
-        "PR.AC-1",
-        "PR.DS-5"
+        "PR.AA-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -194,12 +186,11 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.2.3",
-        "A.9.4.1"
+        "A.8.2",
+        "A.8.3"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.AC-6"
+        "PR.AA-05"
       ],
       "soc2": [
         "CC6.1",
@@ -221,12 +212,11 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.2.3",
-        "A.9.4.1"
+        "A.8.2",
+        "A.8.3"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.AC-6"
+        "PR.AA-05"
       ],
       "soc2": [
         "CC6.1",
@@ -248,12 +238,12 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.4.3",
-        "A.14.2.5"
+        "A.5.17",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-1",
-        "PR.DS-5"
+        "PR.AA-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -275,12 +265,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.2"
+        "A.8.19",
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-1",
-        "ID.RA-1"
+        "PR.PS-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC8.1",
@@ -302,12 +292,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.9.4.4",
-        "A.14.2.5"
+        "A.8.2",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.IP-1"
+        "PR.AA-05",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -329,12 +319,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.14.2.5",
-        "A.9.4.4"
+        "A.8.28",
+        "A.8.27"
       ],
       "nist": [
-        "PR.IP-1",
-        "PR.DS-6"
+        "PR.PS-06",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -356,12 +346,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.9.4.4",
-        "A.14.2.5"
+        "A.8.2",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.IP-1"
+        "PR.AA-05",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -383,12 +373,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.9.4.4",
-        "A.14.2.5"
+        "A.8.2",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.DS-6"
+        "PR.AA-05",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -410,12 +400,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.13.1.3",
-        "A.14.2.5"
+        "A.8.22",
+        "A.8.27"
       ],
       "nist": [
-        "PR.PT-3",
-        "PR.AC-4"
+        "PR.AA-05",
+        "PR.IR-01"
       ],
       "soc2": [
         "CC6.6",
@@ -437,12 +427,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.13.1.3",
-        "A.14.2.5"
+        "A.8.22",
+        "A.8.31"
       ],
       "nist": [
-        "PR.PT-3",
-        "PR.AC-4"
+        "PR.IR-01",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.6",
@@ -464,12 +454,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.5"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "PR.IP-1",
-        "PR.DS-6"
+        "PR.PS-06",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -491,12 +481,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.5"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "ID.SC-3",
-        "PR.IP-2"
+        "GV.SC-05",
+        "PR.PS-06"
       ],
       "soc2": [
         "CC6.6",
@@ -518,12 +508,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.9.4.3",
-        "A.12.5.1"
+        "A.5.17",
+        "A.8.19"
       ],
       "nist": [
-        "ID.SC-3",
-        "PR.IP-2"
+        "GV.SC-05",
+        "PR.PS-06"
       ],
       "soc2": [
         "CC6.1",
@@ -545,12 +535,12 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.4.3",
-        "A.10.1.1"
+        "A.5.17",
+        "A.8.24"
       ],
       "nist": [
-        "PR.AC-1",
-        "PR.DS-5"
+        "PR.AA-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -573,12 +563,11 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.2.3",
-        "A.9.4.2"
+        "A.8.2",
+        "A.8.3"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.AC-6"
+        "PR.AA-05"
       ],
       "soc2": [
         "CC6.2",
@@ -601,12 +590,12 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.4.3",
-        "A.10.1.1"
+        "A.5.17",
+        "A.8.24"
       ],
       "nist": [
-        "PR.DS-5",
-        "PR.AC-1"
+        "PR.AA-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -629,12 +618,12 @@
     "category": "Identity & Access",
     "compliance": {
       "iso_27001": [
-        "A.9.4.1",
-        "A.9.2.4"
+        "A.5.17",
+        "A.8.24"
       ],
       "nist": [
-        "PR.AC-1",
-        "PR.DS-5"
+        "PR.AA-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -656,11 +645,11 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.14.2.5",
-        "A.12.5.1"
+        "A.8.27",
+        "A.8.19"
       ],
       "nist": [
-        "PR.IP-1"
+        "PR.PS-01"
       ],
       "soc2": [
         "CC8.1"
@@ -681,12 +670,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.2"
+        "A.8.19",
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-1",
-        "ID.RA-1"
+        "PR.PS-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC8.1",
@@ -708,12 +697,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.6.2.2",
-        "A.13.1.3"
+        "A.8.22",
+        "A.8.31"
       ],
       "nist": [
-        "PR.AC-5",
-        "PR.PT-3"
+        "PR.IR-01",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -735,12 +724,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.13.1.3",
-        "A.6.2.2"
+        "A.8.22",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-5",
-        "PR.PT-3"
+        "PR.AA-05",
+        "PR.IR-01"
       ],
       "soc2": [
         "CC6.1",
@@ -762,12 +751,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.14.2.5",
-        "A.12.6.1"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "PR.IP-1",
-        "DE.CM-4"
+        "PR.PS-06",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC8.1",
@@ -789,12 +778,11 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.14.2.5",
-        "A.12.5.1"
+        "A.8.27",
+        "A.8.19"
       ],
       "nist": [
-        "PR.IP-1",
-        "DE.CM-4"
+        "PR.PS-01"
       ],
       "soc2": [
         "CC8.1",
@@ -816,12 +804,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.8.9",
-        "A.12.5.1"
+        "A.8.19",
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-2",
-        "PR.DS-6"
+        "PR.PS-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -844,12 +832,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.12.6.1"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "PR.IP-2",
-        "ID.SC-3"
+        "GV.SC-05",
+        "PR.PS-06"
       ],
       "soc2": [
         "CC6.1",
@@ -872,12 +860,12 @@
     "category": "Pipeline Integrity",
     "compliance": {
       "iso_27001": [
-        "A.12.6.1",
-        "A.14.2.5"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "PR.IP-2",
-        "DE.CM-7"
+        "PR.PS-06",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -900,12 +888,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.12.6.2",
-        "A.9.1.2"
+        "A.8.22",
+        "A.8.27"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.IP-1"
+        "PR.AA-05",
+        "PR.IR-01"
       ],
       "soc2": [
         "CC6.1",
@@ -928,12 +916,12 @@
     "category": "Runner Security",
     "compliance": {
       "iso_27001": [
-        "A.12.1.3",
-        "A.12.6.2"
+        "A.8.22",
+        "A.8.31"
       ],
       "nist": [
-        "PR.AC-4",
-        "PR.IP-1"
+        "PR.IR-01",
+        "PR.PS-01"
       ],
       "soc2": [
         "CC6.1",
@@ -956,12 +944,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.6.1",
-        "A.14.2.5"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "ID.SC-2",
-        "PR.IP-2"
+        "PR.PS-06",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.6",
@@ -984,12 +972,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.5"
+        "A.8.19",
+        "A.8.27"
       ],
       "nist": [
-        "ID.SC-3",
-        "PR.IP-2"
+        "GV.SC-05",
+        "PR.PS-06"
       ],
       "soc2": [
         "CC6.6",
@@ -1011,12 +999,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.6.1",
-        "A.14.2.5"
+        "A.8.8",
+        "A.8.27"
       ],
       "nist": [
-        "ID.SC-2",
-        "ID.RA-1"
+        "GV.SC-07",
+        "ID.RA-01"
       ],
       "soc2": [
         "CC6.6",
@@ -1039,13 +1027,12 @@
     "category": "Supply Chain",
     "compliance": {
       "iso_27001": [
-        "A.12.5.1",
-        "A.14.2.2",
-        "A.14.2.4"
+        "A.8.19",
+        "A.8.32"
       ],
       "nist": [
-        "PR.IP-1",
-        "PR.DS-6"
+        "PR.PS-01",
+        "PR.DS-01"
       ],
       "soc2": [
         "CC6.8",

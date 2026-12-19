@@ -101,7 +101,7 @@ Exit codes: `0` clean, `2` critical findings, `1` error.
 - **Web UI** — drag-and-drop upload, live results, downloadable reports
 - **REST API** — FastAPI with OpenAPI docs at `/api/docs`
 - **Risk scoring**: weighted A to F grade with per-category breakdown and severity ceilings (a Critical finding cannot grade above D)
-- **Compliance mapping**: ISO 27001, SOC 2 and NIST CSF control references on every finding. The identifiers follow ISO/IEC 27001:2013 Annex A and NIST CSF 1.1 numbering, not yet the 2022 and 2.0 editions
+- **Compliance mapping**: control references on every finding for ISO/IEC 27001:2022 Annex A, NIST CSF 2.0 and SOC 2 (2017 Trust Services Criteria). See [Compliance mapping](#compliance-mapping)
 
 ## Validated against real-world pipelines
 
@@ -275,6 +275,43 @@ ciguard scan --input .github/workflows/release.yml --output report.html
 - zizmor always runs with `--offline` and with `GH_TOKEN` / `GITHUB_TOKEN` removed from its environment. Set `CIGUARD_ZIZMOR_ONLINE=1` to allow its online audits (known-vulnerable actions, impostor commits); `ciguard --offline` still overrides that.
 - The scanned repository's own `zizmor.yml` is ignored (`--no-config`). Suppressions belong in `.ciguardignore`, where a written reason is mandatory.
 - `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) turns the integration off. The GitHub App never runs zizmor: it scans repositories it does not control, and that change to its threat model has not been reviewed.
+
+## Compliance mapping
+
+Every finding carries control references for three frameworks, and every report names the edition:
+
+- **ISO/IEC 27001:2022**, Annex A
+- **NIST Cybersecurity Framework 2.0**
+- **SOC 2**, 2017 Trust Services Criteria
+
+References are set by weakness, not by rule, so the same weakness cites the same controls on GitLab CI, GitHub Actions and Jenkins. The table lives in one file, [`src/ciguard/compliance.py`](src/ciguard/compliance.py), where each row also says why those controls apply.
+
+| Weakness | ISO/IEC 27001:2022 Annex A | NIST CSF 2.0 |
+|---|---|---|
+| Credential in plain text | A.5.17, A.8.24 | PR.AA-01, PR.DS-01 |
+| Token left where later steps can read it | A.5.17, A.8.27 | PR.AA-01, PR.DS-01 |
+| Token or job with more access than it needs | A.8.2, A.8.3 | PR.AA-05 |
+| Image or chart referenced by a movable tag | A.8.19, A.8.32 | PR.PS-01, PR.DS-01 |
+| Third-party action, include or workflow not pinned | A.8.19, A.8.27 | GV.SC-05, PR.PS-06 |
+| All secrets passed to unpinned third-party code | A.5.17, A.8.19 | GV.SC-05, PR.PS-06 |
+| Script downloaded and run unverified | A.8.19, A.8.27 | PR.PS-06, PR.DS-01 |
+| End-of-life or known-vulnerable component | A.8.8 | ID.RA-01, PR.PS-02 |
+| No dependency scanning | A.8.8, A.8.27 | GV.SC-07, ID.RA-01 |
+| Outside-controlled text run as code | A.8.28, A.8.27 | PR.PS-06, PR.PS-01 |
+| Privileged workflow an outsider can trigger | A.8.2, A.8.27 | PR.AA-05, PR.PS-01 |
+| Pipeline behaviour decided at run time | A.8.27, A.8.19 | PR.PS-01 |
+| Runner shared across trust levels | A.8.22, A.8.31 | PR.IR-01, PR.PS-01 |
+| Container that can reach the host | A.8.22, A.8.27 | PR.AA-05, PR.IR-01 |
+| Deployment with no approval gate | A.8.32 | ID.RA-07, PR.AA-05 |
+| Artifacts kept with no expiry | A.8.10 | ID.AM-08 |
+| Artifact path too broad | A.8.12 | PR.DS-01 |
+| Artifacts with no integrity check | A.8.24 | PR.DS-01 |
+
+SOC 2 criteria are listed per rule; `ciguard.explain_rule` (MCP) and the JSON report show them.
+
+Up to v0.11.2 the references used ISO/IEC 27001:2013 Annex A and NIST CSF 1.1 identifiers. They were moved to the current editions using the publishers' own correspondence tables (ISO/IEC 27002:2022 Annex B; NIST, "The NIST CSF 2.0 Core With Withdrawn CSF 1.1 Elements"). A few old citations did not describe their rule and were replaced rather than carried over.
+
+A mapping tells an auditor where a finding is relevant. It is not a statement that a control is met or failed.
 
 ## Suppressing findings (`.ciguardignore`)
 

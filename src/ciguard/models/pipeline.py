@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional, Union
 
+from ..compliance import EDITIONS as COMPLIANCE_EDITIONS
+
 from pydantic import BaseModel, Field, computed_field
 
 
@@ -357,6 +359,9 @@ class Report(BaseModel):
     # what was and was not examined.
     engines: List[str] = Field(default_factory=list)
     coverage_notes: List[str] = Field(default_factory=list)
+    # Which edition of each framework the findings' control references
+    # belong to (v0.12+), so a reference is never read against the wrong one.
+    compliance_editions: Dict[str, str] = Field(default_factory=lambda: dict(COMPLIANCE_EDITIONS))
     suppressed: List[Finding] = Field(default_factory=list)  # findings hidden by .ciguardignore (v0.7+)
     ignore_warnings: List[str] = Field(default_factory=list) # expired-suppression notes (v0.7+)
     ignore_file_path: Optional[str] = None                   # source path of applied ignore file (v0.7+)
