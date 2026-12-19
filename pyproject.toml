@@ -96,6 +96,13 @@ python_files = ["test_*.py"]
 line-length = 100
 target-version = "py310"
 
+[tool.ruff.lint]
+# Spelled out, not left to ruff's defaults. CI installs the latest ruff, and
+# a release that widens the default rule set would otherwise fail the lint
+# job with no change to this repository (ruff 0.17 did exactly that). This
+# is the rule set the code has always been checked against.
+select = ["E4", "E7", "E9", "F"]
+
 [tool.ruff.lint.per-file-ignores]
 # Validation scripts insert src/ onto sys.path before importing the package,
 # so they intentionally violate E402 (module-level imports must be at top).

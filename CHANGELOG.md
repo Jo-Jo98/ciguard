@@ -39,6 +39,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Three date-dependent tests in `tests/test_sca_rules.py` expired on 2026-09-23.** They seeded EOL dates relative to a fixed calendar date while the rule reads the real clock. They now seed relative to the real clock.
 - **Test suite depended on what was installed.** An autouse fixture sets `CIGUARD_NO_SCANNERS=1` so no test starts an external analyser unless it opts in.
 
+### Dependencies and CI
+
+- **`python-multipart` 0.0.28 to 0.0.31** in `requirements.txt`, for PYSEC-2026-3036, PYSEC-2026-3037 and PYSEC-2026-3040. `pip-audit --strict` was failing on `main` because of them.
+- **ruff's rule set is now explicit** (`select = ["E4", "E7", "E9", "F"]` in `pyproject.toml`). CI installs the latest ruff, and ruff 0.17 widened the default rule set, which failed the lint job on `main` with no change to the repository. The selection is the set the code has always been checked against.
+
 ### Documentation
 
 - README: severity definitions and ceilings, the zizmor section, the network-egress table, and rule counts (GitHub Actions 12 to 15, total 46 to 49).
