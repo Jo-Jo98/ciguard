@@ -235,14 +235,24 @@ def _to_app_result(scan_result: Dict[str, Any]) -> Dict[str, Any]:
             ),
         }
 
+    unscanned = list(scan_result.get("unscanned") or [])
+    total = scan_result.get("total_findings", 0)
+    if unscanned:
+        summary = (
+            f"Scanned {files_scanned - len(unscanned)} of {files_scanned} "
+            f"pipeline file(s); found {total} finding(s). "
+            f"{len(unscanned)} file(s) could not be scanned."
+        )
+    else:
+        summary = f"Scanned {files_scanned} pipeline file(s); found {total} finding(s)."
     return {
         "risk_score": risk_score if risk_score is not None else "—",
         "grade": grade if grade is not None else "—",
         "findings": list(findings),
-        "summary": (
-            f"Scanned {files_scanned} pipeline file(s); "
-            f"found {scan_result.get('total_findings', 0)} finding(s)."
-        ),
+        # Carried through so the Check Run fails closed: see
+        # scan_runner._finalize_success.
+        "unscanned": unscanned,
+        "summary": summary,
     }
 
 

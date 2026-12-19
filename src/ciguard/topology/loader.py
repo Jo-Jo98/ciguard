@@ -57,7 +57,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-import yaml
+from .. import safe_yaml
 from pydantic import ValidationError
 
 from ..models.topology import Topology
@@ -83,13 +83,9 @@ def load(path: Path) -> Topology:
     except OSError as exc:
         raise TopologyLoadError(f"{path}: {exc}") from exc
     try:
-        data = yaml.safe_load(text) or {}
-    except yaml.YAMLError as exc:
-        raise TopologyLoadError(f"{path}: invalid YAML — {exc}") from exc
-    except RecursionError as exc:
-        raise TopologyLoadError(
-            f"{path}: invalid YAML — input nests deeper than the parser can handle"
-        ) from exc
+        data = safe_yaml.load(text) or {}
+    except safe_yaml.InvalidYAML as exc:
+        raise TopologyLoadError(f"{path}: invalid YAML — {exc.detail}") from exc
     if not isinstance(data, dict):
         raise TopologyLoadError(
             f"{path}: top-level must be a mapping, got {type(data).__name__}"

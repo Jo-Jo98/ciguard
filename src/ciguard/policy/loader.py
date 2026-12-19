@@ -27,7 +27,7 @@ import logging
 from pathlib import Path
 from typing import List
 
-import yaml
+from .. import safe_yaml
 
 from .models import PolicyCondition, PolicyDefinition, PolicySeverity
 
@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 def load_policies_from_file(path: Path) -> List[PolicyDefinition]:
     """Parse a single YAML file and return PolicyDefinition objects."""
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = safe_yaml.load(path.read_text(encoding="utf-8"))
     except Exception as exc:
         log.warning("Could not parse policy file %s: %s", path, exc)
         return []

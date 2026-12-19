@@ -12,10 +12,12 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
+from .. import safe_yaml
+
 from ..models.pipeline import Artifact, Environment, Job, Pipeline
 
 
-class _GitLabSafeLoader(yaml.SafeLoader):
+class _GitLabSafeLoader(safe_yaml.SafeLoader):
     """SafeLoader extended with GitLab CI custom tags (e.g. ``!reference``)."""
 
 
@@ -57,7 +59,8 @@ RESERVED_KEYWORDS = {
 class GitLabCIParser:
     """Parse .gitlab-ci.yml into a Pipeline model."""
 
-    # 10 MB limit — prevents YAML bomb / anchor expansion DoS
+    # 10 MB limit on the file itself. It does not stop alias expansion (a
+    # "billion laughs" file is tiny); safe_yaml.load limits that.
     MAX_FILE_BYTES = 10 * 1024 * 1024
 
     def parse_file(self, path: str | Path) -> Pipeline:
@@ -70,14 +73,10 @@ class GitLabCIParser:
                 f"Maximum supported size is {self.MAX_FILE_BYTES:,} bytes."
             )
         with open(path, "r", encoding="utf-8") as fh:
-            try:
-                raw = yaml.load(fh, Loader=_GitLabSafeLoader)  # nosec B506 - _GitLabSafeLoader is a SafeLoader subclass with a single registered constructor for GitLab's `!reference` tag; no arbitrary object instantiation
-            except yaml.YAMLError as exc:
-                raise ValueError(f"Invalid YAML: {exc}") from exc
-            except RecursionError as exc:
-                raise ValueError(
-                    "Invalid YAML: input nests deeper than the parser can handle"
-                ) from exc
+            # _GitLabSafeLoader is a SafeLoader subclass with one extra
+            # constructor, for GitLab's `!reference` tag. It builds no
+            # arbitrary objects.
+            raw = safe_yaml.load(fh, loader=_GitLabSafeLoader)
         if not isinstance(raw, dict):
             raise ValueError(f"Expected a YAML mapping, got {type(raw).__name__}")
         return self.parse(raw)

@@ -38,9 +38,9 @@ def _detect_platform(path: Path, override: str = "auto") -> str:
     if looks_like_jenkinsfile(path):
         return "jenkins"
     try:
-        import yaml
+        from ciguard import safe_yaml
         with open(path, "r", encoding="utf-8") as fh:
-            raw = yaml.safe_load(fh)
+            raw = safe_yaml.load(fh)
         return detect_format(raw) if isinstance(raw, dict) else "gitlab-ci"
     except Exception:
         return "gitlab-ci"
@@ -131,6 +131,15 @@ def scan_repo(
                              --fail-on Medium gates on them.
 
     `fail_on` accepts None | "Critical" | "High" | "Medium" | "Low" | "Info".
+
+    Files that could not be scanned (unreadable, not valid YAML, a parser
+    error) are reported, not skipped:
+      - files_errored:      int
+      - unscanned:          [{path, platform, error}, ...]
+    and when `fail_on` is set they make `fails_threshold` True whatever
+    the findings say. A gate must not pass on a file it did not read: a
+    pipeline file ciguard cannot parse may still be one the CI platform
+    can run.
 
     When `include_findings=True`, additional fields are added:
       - findings:           flat list across all files; each entry is a
@@ -231,7 +240,14 @@ def scan_repo(
         by_severity[sev] = by_severity.get(sev, 0) + 1
         total_findings += 1
 
+    unscanned = [
+        {"path": f["path"], "platform": f["platform"], "error": f["error"]}
+        for f in files if "error" in f
+    ]
+
     fails_threshold = False
+    if fail_on and fail_on in SEVERITY_ORDER and unscanned:
+        fails_threshold = True
     if fail_on and fail_on in SEVERITY_ORDER:
         cutoff = SEVERITY_ORDER.index(fail_on)
         for sev_name, count in by_severity.items():
@@ -246,6 +262,8 @@ def scan_repo(
         "by_severity": by_severity,
         "fail_on": fail_on,
         "fails_threshold": fails_threshold,
+        "files_errored": len(unscanned),
+        "unscanned": unscanned,
         "files": files,
         "cross_pipeline_findings": cross_pipeline_findings,
         "engines": engines,

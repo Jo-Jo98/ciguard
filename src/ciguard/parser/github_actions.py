@@ -18,8 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
-import yaml
-
+from .. import safe_yaml
 from ..models.workflow import Job, Step, Workflow
 
 
@@ -37,14 +36,7 @@ class GitHubActionsParser:
                 f"Maximum supported size is {self.MAX_FILE_BYTES:,} bytes."
             )
         with open(path, "r", encoding="utf-8") as fh:
-            try:
-                raw = yaml.safe_load(fh)
-            except yaml.YAMLError as exc:
-                raise ValueError(f"Invalid YAML: {exc}") from exc
-            except RecursionError as exc:
-                raise ValueError(
-                    "Invalid YAML: input nests deeper than the parser can handle"
-                ) from exc
+            raw = safe_yaml.load(fh)
         if not isinstance(raw, dict):
             raise ValueError(f"Expected a YAML mapping, got {type(raw).__name__}")
         return self.parse(raw)
@@ -203,14 +195,7 @@ def parse_file(path: str | Path) -> Union[Workflow, "Pipeline"]:  # noqa: F821
     """
     path = Path(path)
     with open(path, "r", encoding="utf-8") as fh:
-        try:
-            raw = yaml.safe_load(fh)
-        except yaml.YAMLError as exc:
-            raise ValueError(f"Invalid YAML: {exc}") from exc
-        except RecursionError as exc:
-            raise ValueError(
-                "Invalid YAML: input nests deeper than the parser can handle"
-            ) from exc
+        raw = safe_yaml.load(fh)
     if not isinstance(raw, dict):
         raise ValueError(f"Expected a YAML mapping, got {type(raw).__name__}")
 
