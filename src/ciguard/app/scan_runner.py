@@ -107,6 +107,20 @@ async def _finalize_success(
     conclusion = checks.conclusion_for_findings(findings)
     summary = _summary_line(result, findings)
 
+    # Fail closed. A pipeline file ciguard could not parse may still be one
+    # the CI platform can run, so "no findings" from the rest of the repo
+    # says nothing about it. Without this, a pull request could turn the
+    # check green by making its workflow unreadable to ciguard.
+    unscanned = list(result.get("unscanned", []) or [])
+    if unscanned:
+        conclusion = "failure"
+        noun = "file" if len(unscanned) == 1 else "files"
+        summary = (
+            f"**{len(unscanned)} pipeline {noun} could not be scanned.** "
+            "The check cannot pass until every pipeline file is readable. "
+            + summary
+        )
+
     # Post / update the PR comment FIRST so the user sees results inline
     # before the Check Run badge flips. If the comment post fails, we
     # still want the Check Run to land in a final state — fall through

@@ -167,7 +167,28 @@ def render_pr_comment_body(scan_result: dict[str, Any]) -> str:
     parts: list[str] = [PR_COMMENT_MARKER, ""]
     parts.append(f"### ciguard scan — score {score} ({grade})")
     parts.append("")
-    if not findings:
+
+    # Files that could not be scanned come first: the rest of the comment
+    # says nothing about them. Paths and error text come from the scanned
+    # repository, so both go through the inline sanitiser.
+    unscanned = list(scan_result.get("unscanned", []) or [])
+    if unscanned:
+        noun = "file" if len(unscanned) == 1 else "files"
+        parts.append(
+            f"**{len(unscanned)} pipeline {noun} could not be scanned.** "
+            "This check fails until every pipeline file is readable."
+        )
+        parts.append("")
+        for item in unscanned[:20]:
+            path = _safe_md_inline(str(item.get("path", "?")))
+            error = _safe_md_inline(str(item.get("error", "")), max_len=160)
+            parts.append(f"- `{path}`: {error}")
+        if len(unscanned) > 20:
+            parts.append(f"- and {len(unscanned) - 20} more")
+        parts.append("")
+    if not findings and unscanned:
+        parts.append("_No findings in the files that could be scanned._")
+    elif not findings:
         parts.append("_No findings._")
     else:
         sev_order = ["Critical", "High", "Medium", "Low", "Info"]

@@ -84,9 +84,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
             if looks_like_jenkinsfile(input_path):
                 platform = "jenkins"
             else:
-                import yaml
+                from ciguard import safe_yaml
                 with open(input_path, "r", encoding="utf-8") as fh:
-                    raw_peek = yaml.safe_load(fh)
+                    raw_peek = safe_yaml.load(fh)
                 platform = (
                     detect_format(raw_peek) if isinstance(raw_peek, dict) else "gitlab-ci"
                 )
@@ -436,9 +436,9 @@ def cmd_baseline(args: argparse.Namespace) -> int:
             if looks_like_jenkinsfile(input_path):
                 platform = "jenkins"
             else:
-                import yaml
+                from ciguard import safe_yaml
                 with open(input_path, "r", encoding="utf-8") as fh:
-                    raw_peek = yaml.safe_load(fh)
+                    raw_peek = safe_yaml.load(fh)
                 platform = (
                     detect_format(raw_peek) if isinstance(raw_peek, dict) else "gitlab-ci"
                 )
@@ -547,14 +547,25 @@ def cmd_scan_repo(args: argparse.Namespace) -> int:
             sev_enum = Severity(sev_name)
             colour = _SEV_COLOUR[sev_enum]
             bits.append(f"{colour}{sev_name} {count}{_RESET}")
+    unscanned = result.get("unscanned") or []
     if bits:
         print(f"  {'  '.join(bits)}")
-    else:
+    elif not unscanned:
         print(f"  {_GREEN}No findings.{_RESET}")
+    else:
+        # Not "No findings": nothing was found in the files that could be read.
+        print(f"  {_DIM}No findings in the files that could be scanned.{_RESET}")
+    if unscanned:
+        noun = "file" if len(unscanned) == 1 else "files"
+        print(f"\n  {_RED}{_BOLD}{len(unscanned)} pipeline {noun} could not be scanned{_RESET} "
+              f"(marked ERR above). Any findings in them are not in this result.")
 
     # Threshold
     if args.fail_on != "none":
-        if result["fails_threshold"]:
+        if unscanned:
+            print(f"\n  {_RED}{_BOLD}FAIL{_RESET}  `--fail-on={args.fail_on}`: a gate cannot pass "
+                  f"on a pipeline file that was not scanned.")
+        elif result["fails_threshold"]:
             print(f"\n  {_RED}{_BOLD}FAIL{_RESET}  threshold `--fail-on={args.fail_on}` breached.")
         else:
             print(f"\n  {_GREEN}{_BOLD}PASS{_RESET}  threshold `--fail-on={args.fail_on}` not breached.")

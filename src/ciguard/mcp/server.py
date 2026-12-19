@@ -78,9 +78,9 @@ def _detect_platform(path: Path, override: str = "auto") -> str:
     if looks_like_jenkinsfile(path):
         return "jenkins"
     try:
-        import yaml
+        from ciguard import safe_yaml
         with open(path, "r", encoding="utf-8") as fh:
-            raw = yaml.safe_load(fh)
+            raw = safe_yaml.load(fh)
         return detect_format(raw) if isinstance(raw, dict) else "gitlab-ci"
     except Exception:
         return "gitlab-ci"

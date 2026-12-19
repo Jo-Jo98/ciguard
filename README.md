@@ -78,6 +78,8 @@ ANTHROPIC_API_KEY=sk-ant-... ciguard scan --input .gitlab-ci.yml --llm --output 
 
 Exit codes: `0` clean, `2` critical findings, `1` error.
 
+`scan-repo --fail-on <level>` exits `1` when the threshold is breached, and also when any pipeline file could not be scanned. A gate does not pass on a file it did not read: a file ciguard cannot parse may still be one your CI platform can run.
+
 ## What you get
 
 **The line an attacker could use.** A finding points at the exact step, says why it is exploitable, and gives the fix.

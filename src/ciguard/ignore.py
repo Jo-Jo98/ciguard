@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-import yaml
+from . import safe_yaml
 from pydantic import BaseModel, field_validator
 
 
@@ -122,13 +122,9 @@ def load_ignore_file(path: Path) -> IgnoreLoadResult:
 
     try:
         with open(path, "r", encoding="utf-8") as fh:
-            raw = yaml.safe_load(fh)
-    except yaml.YAMLError as exc:
-        raise ValueError(f"{path}: invalid YAML — {exc}") from exc
-    except RecursionError as exc:
-        raise ValueError(
-            f"{path}: invalid YAML — input nests deeper than the parser can handle"
-        ) from exc
+            raw = safe_yaml.load(fh)
+    except safe_yaml.InvalidYAML as exc:
+        raise ValueError(f"{path}: invalid YAML — {exc.detail}") from exc
 
     if raw is None:
         return IgnoreLoadResult(path=path, rules=[])
