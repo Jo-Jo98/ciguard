@@ -331,7 +331,29 @@ def is_current_nist(identifier: str) -> bool:
     return identifier in NIST_CSF_2_0
 
 
+# The weakness constants are the public API of this module: rules refer to
+# them as `controls.SECRET` and so on. They are listed by name, not built
+# from WEAKNESSES, so static analysers can see they are exported.
 __all__ = [
     "EDITIONS", "ISO_27001_2022_ANNEX_A", "NIST_CSF_2_0", "WEAKNESSES", "Weakness",
     "is_current_iso", "is_current_nist",
+    # weaknesses
+    "SECRET",
+    "TOKEN_PERSISTED",
+    "PERMISSIONS",
+    "UNPINNED_IMAGE",
+    "THIRD_PARTY_CODE",
+    "SECRETS_TO_THIRD_PARTY",
+    "FETCH_AND_EXECUTE",
+    "VULNERABLE_COMPONENT",
+    "NO_DEPENDENCY_SCANNING",
+    "SCRIPT_INJECTION",
+    "PRIVILEGED_TRIGGER",
+    "DYNAMIC_PIPELINE_CODE",
+    "RUNNER_ISOLATION",
+    "PRIVILEGED_CONTAINER",
+    "DEPLOY_GOVERNANCE",
+    "ARTIFACT_RETENTION",
+    "ARTIFACT_EXPOSURE",
+    "ARTIFACT_INTEGRITY",
 ]

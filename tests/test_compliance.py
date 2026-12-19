@@ -75,6 +75,14 @@ class TestWeaknessTable:
     def test_table_is_populated(self):
         assert len(compliance.WEAKNESSES) >= 18
 
+    def test_every_weakness_is_exported_by_name(self):
+        # `__all__` is a literal list so static analysers see the constants
+        # as exported. This keeps it in step with the table.
+        assert set(compliance.WEAKNESSES) <= set(compliance.__all__)
+        assert len(compliance.__all__) == len(set(compliance.__all__))
+        for name in compliance.__all__:
+            assert hasattr(compliance, name), name
+
     @pytest.mark.parametrize("name", sorted(compliance.WEAKNESSES))
     def test_every_reference_is_a_current_identifier(self, name):
         weakness = compliance.WEAKNESSES[name]
