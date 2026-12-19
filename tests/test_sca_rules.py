@@ -402,28 +402,28 @@ def _seed_one_cycle(cache_dir: Path, image_name: str, cycle_id: str,
 
 class TestSCAEolGraduatedEndToEnd:
     def test_medium_finding_for_six_month_runway(self, tmp_path):
-        today = datetime(2026, 4, 26, tzinfo=timezone.utc)
+        # rule_sca_eol reads the real clock, so seed the EOL date relative
+        # to the real clock too. A fixed calendar date here turns into a
+        # time bomb once it passes (these three tests expired 2026-09-23).
+        today = datetime.now(tz=timezone.utc)
         eol = _seed_one_cycle(tmp_path, "alpine", "3.99", 150, today)
         pipe = _make_pipeline({"build": "alpine:3.99"})
         findings = rule_sca_eol(pipe, eol, _offline_osv(tmp_path))
-        # _check_image_eol uses datetime.now() — accept either Medium or
-        # Low depending on real today vs seeded EOL date drift. We seeded
-        # 150 days from 2026-04-26 = 2026-09-23.
         assert len(findings) == 1
         assert findings[0].rule_id == "SCA-EOL-003"
-        assert findings[0].severity in (Severity.MEDIUM, Severity.LOW)
+        assert findings[0].severity == Severity.MEDIUM
 
     def test_low_finding_for_twelve_month_runway(self, tmp_path):
-        today = datetime(2026, 4, 26, tzinfo=timezone.utc)
+        today = datetime.now(tz=timezone.utc)
         eol = _seed_one_cycle(tmp_path, "debian", "99", 300, today)
         pipe = _make_pipeline({"build": "debian:99"})
         findings = rule_sca_eol(pipe, eol, _offline_osv(tmp_path))
         assert len(findings) == 1
         assert findings[0].rule_id == "SCA-EOL-003"
-        assert findings[0].severity in (Severity.LOW, Severity.MEDIUM)
+        assert findings[0].severity == Severity.LOW
 
     def test_silent_when_eol_more_than_year_away(self, tmp_path):
-        today = datetime(2026, 4, 26, tzinfo=timezone.utc)
+        today = datetime.now(tz=timezone.utc)
         eol = _seed_one_cycle(tmp_path, "alpine", "3.50", 500, today)
         pipe = _make_pipeline({"build": "alpine:3.50"})
         findings = rule_sca_eol(pipe, eol, _offline_osv(tmp_path))
