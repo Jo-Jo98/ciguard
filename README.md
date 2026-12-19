@@ -330,6 +330,14 @@ Drop a `.ciguardignore` YAML file at your repo root to suppress findings that yo
 
 Suppressed findings still appear in HTML / PDF / JSON / SARIF reports under a dedicated **Suppressed** section so the audit trail is preserved — they just don't contribute to the risk score or trigger CI failure. Override discovery with `--ignore-file <path>`; disable entirely with `--no-ignore-file`.
 
+**Uploading to GitHub code scanning.** In SARIF, a suppressed finding is a result with a `suppressions` entry. GitHub code scanning does not act on that entry by itself: the result still becomes an open alert. To keep accepted findings out of the open alerts, either drop them before the upload, as ciguard's own [dogfood workflow](.github/workflows/dogfood.yml) does:
+
+```bash
+jq '.runs[0].results |= map(select((.suppressions // []) | length == 0))' ciguard.sarif > open.sarif
+```
+
+or run the `advanced-security/dismiss-alerts` action after the upload, which dismisses the matching alerts instead.
+
 ## Drop-in CI templates
 
 Pre-built workflow files for the three supported platforms live under [`templates/`](templates/). Copy the one that matches your CI and bump the pinned ciguard version when you want to upgrade.

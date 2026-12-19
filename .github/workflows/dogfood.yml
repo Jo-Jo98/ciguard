@@ -63,6 +63,18 @@ jobs:
               mv sarif/_merged.sarif "$combined"
             fi
           done
+          # GitHub code scanning does not act on SARIF `suppressions`: a
+          # result that carries one still becomes an open alert, and the
+          # Code Scanning gate would then fail on a finding that was
+          # reviewed and accepted in .ciguardignore. Leave those results out
+          # of the upload. The decision and its reason stay on record in
+          # .ciguardignore, and ciguard's own reports still list them.
+          jq '.runs[0].results |= map(select((.suppressions // []) | length == 0))' \
+            "$combined" > sarif/_open.sarif
+          echo "Suppressed results left out of the upload:"
+          jq -n --slurpfile a "$combined" --slurpfile b sarif/_open.sarif \
+            '($a[0].runs[0].results | length) - ($b[0].runs[0].results | length)'
+          mv sarif/_open.sarif "$combined"
           echo "Combined SARIF result count:"
           jq '.runs[0].results | length' "$combined"
 

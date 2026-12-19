@@ -191,10 +191,16 @@ class SARIFReporter:
                     baseline_state="absent",
                 ))
 
-        # Suppressed findings (.ciguardignore, v0.7+) — render as results
-        # carrying SARIF's native `suppressions` array. GitHub Code Scanning
-        # honours this and auto-closes the alert with a "Suppressed" status,
-        # which is exactly the audit-trail semantic we want.
+        # Suppressed findings (.ciguardignore, v0.7+): rendered as results
+        # carrying SARIF's native `suppressions` array, so any SARIF consumer
+        # can tell an accepted finding from an open one.
+        #
+        # GitHub code scanning does NOT act on this by itself. Verified on
+        # this repository: an uploaded result with `suppressions` still
+        # became an open alert. To keep accepted findings from showing as
+        # open alerts there, either drop results that have `suppressions`
+        # before uploading (what .github/workflows/dogfood.yml does), or run
+        # the advanced-security/dismiss-alerts action after the upload.
         if report.suppressed:
             for f in report.suppressed:
                 if f.rule_id not in rules_by_id:
