@@ -32,6 +32,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          # The job never pushes, and it uploads its working directory's
+          # fuzz output as an artifact: do not leave the token in .git/config.
+          persist-credentials: false
 
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
         with:
@@ -44,12 +48,16 @@ jobs:
 
       - name: Determine iteration budget
         id: budget
+        env:
+          # Passed through the environment, not expanded into the script,
+          # and accepted only if it is a plain number.
+          REQUESTED: ${{ github.event.inputs.iterations }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "n=${{ github.event.inputs.iterations }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "n=1000000" >> "$GITHUB_OUTPUT"
+          n=1000000
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [[ "$REQUESTED" =~ ^[0-9]{1,9}$ ]]; then
+            n="$REQUESTED"
           fi
+          echo "n=$n" >> "$GITHUB_OUTPUT"
 
       - name: Run atheris fuzz harness
         id: fuzz
@@ -59,13 +67,15 @@ jobs:
           # time so a hang doesn't burn the 30-min job budget.
           # NOTE: atheris exits non-zero if it finds a crash. We catch the
           # exit code so we can run the issue-creation step regardless.
+          # The output is kept in fuzz.log as well: on a crash it holds the
+          # Python traceback, which goes into the issue (see below).
           set +e
           python tests/fuzz/fuzz_parsers.py \
             -atheris_runs=${{ steps.budget.outputs.n }} \
             -timeout=10 \
             -artifact_prefix=crashes/ \
-            fuzz-corpus
-          rc=$?
+            fuzz-corpus 2>&1 | tee fuzz.log
+          rc=${PIPESTATUS[0]}
           echo "exit=$rc" >> "$GITHUB_OUTPUT"
           # Atheris exit codes: 0 = clean, 77 = crash found.
           if [ "$rc" -eq 0 ]; then
@@ -84,28 +94,73 @@ jobs:
           path: |
             fuzz-corpus/
             crashes/
-          retention-days: 30
+            fuzz.log
+          # 90 days is the most a public repository allows. The issue opened
+          # below carries the crashing input itself, so triage does not
+          # depend on this artifact still existing (issue #46 went untriaged
+          # past a 30-day retention and its input was lost).
+          retention-days: 90
 
       - name: Open issue on crash
         if: steps.fuzz.outputs.exit != '0'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0 (Node 24)
         with:
           script: |
+            const fs = require('fs');
+            const path = require('path');
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            // Put the evidence in the issue itself. Artifacts and logs
+            // expire; an issue does not. Everything below is fuzzer output,
+            // so it only ever goes inside a fenced block, and any run of
+            // backticks in it is replaced first so it cannot close the fence.
+            const fence = (text) => '````text\n' + String(text).replace(/`{3,}/g, '[backticks]') + '\n````';
+
+            let crashFiles = [];
+            try {
+              crashFiles = fs.readdirSync('crashes').filter((f) => /^[A-Za-z0-9._-]+$/.test(f)).sort();
+            } catch (e) { /* no crashes directory */ }
+            const MAX_FILES = 3;
+            const MAX_BYTES = 6000;
+            const inputs = crashFiles.slice(0, MAX_FILES).map((name) => {
+              const data = fs.readFileSync(path.join('crashes', name));
+              const size = data.length > MAX_BYTES
+                ? `first ${MAX_BYTES} of ${data.length} bytes; the full file is in the artifact`
+                : `${data.length} bytes`;
+              return [
+                `\`${name}\` (${size}), base64:`,
+                fence(data.subarray(0, MAX_BYTES).toString('base64')),
+              ].join('\n');
+            });
+
+            let logTail = '(fuzz.log not found)';
+            try {
+              const lines = fs.readFileSync('fuzz.log', 'utf8').split('\n');
+              logTail = lines.slice(-70).join('\n').slice(-6000);
+            } catch (e) { /* keep the placeholder */ }
+
             const body = [
               `Atheris weekly fuzz run found a crash.`,
               ``,
               `**Workflow run:** ${run}`,
+              `**Commit:** ${context.sha}`,
               `**Iterations attempted:** ${{ steps.budget.outputs.n }}`,
-              `**Atheris exit code:** ${{ steps.fuzz.outputs.exit }}`,
+              `**Atheris exit code:** ${{ steps.fuzz.outputs.exit }} (77 = uncaught exception or crash, 70 = timeout, 71 = out of memory)`,
               ``,
-              `Crashing input(s) attached to the workflow run as artifact \`atheris-${context.runId}\` (30-day retention).`,
+              `### End of the fuzz log`,
+              fence(logTail),
               ``,
-              `Triage:`,
-              `1. Download the artifact, identify the crashing input under \`crashes/\`.`,
-              `2. Reproduce locally: \`python tests/fuzz/fuzz_parsers.py crashes/<filename>\``,
-              `3. If reproducible, classify (parser bug, memory issue, infinite loop) and patch.`,
-              `4. Add the crashing input to a regression test in \`tests/test_*.py\` so it cannot silently return.`,
+              `### Crashing input(s)`,
+              inputs.length ? inputs.join('\n\n') : '_No file was written under `crashes/`._',
+              crashFiles.length > MAX_FILES ? `\n_${crashFiles.length - MAX_FILES} more in the artifact._` : ``,
+              ``,
+              `Also attached to the workflow run as artifact \`atheris-${context.runId}\` (90-day retention).`,
+              ``,
+              `### Triage`,
+              `1. Save an input: paste its base64 into a file, then \`base64 -d input.b64 > crash\`.`,
+              `2. Reproduce: \`pip install -e ".[fuzz]" && python tests/fuzz/fuzz_parsers.py crash\`.`,
+              `3. Classify (parser bug, memory issue, hang) and patch.`,
+              `4. Add the payload to \`tests/test_fuzz_regressions.py\`. The targets in \`tests/fuzz/targets.py\` run without atheris, so the regression test replays it through the same code.`,
             ].join('\n');
             await github.rest.issues.create({
               owner: context.repo.owner,
