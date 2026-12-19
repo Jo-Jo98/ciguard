@@ -301,6 +301,7 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
                 "evidence": f.evidence,
                 "category": f.category.value,
                 "fingerprint": f.fingerprint,
+                "source": f.source,
             }
             for f in sorted(
                 job_findings,
@@ -384,6 +385,9 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
             # "stages": columns are GitLab stages, in run order.
             # "dag": columns are dependency depth (`needs:` / sequence).
             "layout": "stages" if stage_columns else "dag",
+            # What examined this pipeline, and what could not be examined.
+            "engines": list(report.engines),
+            "coverage_notes": list(report.coverage_notes),
             "scanner_version": report.scanner_version,
             "scan_timestamp": report.scan_timestamp,
             # Reserved per audit-scope.md architecture commitment —
@@ -394,6 +398,8 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
         "score": {
             "overall": report.risk_score.overall,
             "grade": report.risk_score.grade,
+            "uncapped_overall": report.risk_score.uncapped_overall,
+            "cap_reason": report.risk_score.cap_reason,
             "by_category": {
                 "pipeline_integrity": report.risk_score.pipeline_integrity,
                 "identity_access": report.risk_score.identity_access,
@@ -709,6 +715,17 @@ main { display: flex; flex: 1; min-height: 0; }
   font-size: 12px;
   flex-wrap: wrap;
 }
+/* Scope strip: why the grade is what it is, and what was examined. */
+.scope-banner {
+  padding: 8px 24px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  line-height: 1.5;
+}
+.scope-banner strong { color: var(--fg); font-weight: 600; }
+.scope-banner .scope-gap { color: var(--high); }
 .globals-banner .globals-text { display: flex; flex-direction: column; min-width: 0; }
 .globals-banner .globals-text strong { color: var(--fg); font-size: 13px; }
 .globals-banner .globals-sub { color: var(--fg-dim); font-size: 11px; margin-top: 2px; }
@@ -1840,6 +1857,27 @@ def render(report: Report) -> str:
     else:
         globals_banner = ""
 
+    # Scope strip: an audit artifact has to say why the grade is what it
+    # is, which engines examined the pipeline, and what was not examined.
+    scope_lines: List[str] = []
+    if score.get("cap_reason"):
+        scope_lines.append(
+            f'<div><strong>Grade ceiling:</strong> {_html_escape(score["cap_reason"])} '
+            f'(weighted score before the ceiling: {_html_escape(score["uncapped_overall"])}/100).</div>'
+        )
+    if meta.get("engines"):
+        scope_lines.append(
+            f'<div><strong>Engines:</strong> {_html_escape(", ".join(meta["engines"]))}</div>'
+        )
+    for note in meta.get("coverage_notes", []):
+        scope_lines.append(
+            f'<div class="scope-gap"><strong>Coverage gap:</strong> {_html_escape(note)}</div>'
+        )
+    scope_banner = (
+        '<div class="scope-banner" role="note" aria-label="Scan scope">'
+        + "".join(scope_lines) + '</div>'
+    ) if scope_lines else ""
+
     # Inline all assets. Single self-contained file is the design goal.
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -1877,6 +1915,7 @@ def render(report: Report) -> str:
     <span id="diff-meta"></span>
     <button id="diff-clear" aria-label="Clear comparison">clear</button>
   </div>
+  {scope_banner}
   {globals_banner}
   <main>
     <div id="graph-container"></div>

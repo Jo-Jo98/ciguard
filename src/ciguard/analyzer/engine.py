@@ -87,6 +87,7 @@ class AnalysisEngine:
         enable_sca: bool = True,
         sca_offline: bool = False,
         sca_cache_dir: Optional[Path] = None,
+        external_engines: bool = True,
     ) -> None:
         # SCA enrichment (v0.6.0). Cache lives at `~/.ciguard/cache/`
         # by default — shared across pipeline scans on the same machine
@@ -96,6 +97,12 @@ class AnalysisEngine:
         # assert only platform-rule behaviour, and for any caller that
         # wants strict offline-no-cache behaviour.
         self.enable_sca = enable_sca
+        # `external_engines=False` keeps the scan to ciguard's own rules
+        # even when a supported external analyser (zizmor) is installed.
+        # The GitHub App uses this: it scans repositories it does not
+        # control and must not grow its process surface implicitly.
+        self.external_engines = external_engines
+        self.offline = sca_offline
         cache_dir = sca_cache_dir or (Path.home() / ".ciguard" / "cache")
         self._eol_client = EndOfLifeClient(
             cache_dir=cache_dir,
@@ -112,7 +119,14 @@ class AnalysisEngine:
         self,
         target: Union[Pipeline, Workflow, Jenkinsfile],
         pipeline_name: str = "pipeline",
+        source_path: Optional[Path] = None,
     ) -> Report:
+        """Analyse a parsed pipeline.
+
+        `source_path` is the file the target was parsed from. It is
+        optional; when given, analysers that work on the file itself
+        (zizmor, for GitHub Actions) can add their findings.
+        """
         if isinstance(target, Workflow):
             report = self._analyse_workflow(target, pipeline_name)
         elif isinstance(target, Jenkinsfile):
@@ -128,7 +142,41 @@ class AnalysisEngine:
                 report.findings.extend(sca_findings)
                 report.risk_score = self._calculate_risk(report.findings)
                 report.summary = self._build_summary(report.findings)
+
+        report.engines = [f"ciguard {__version__}"]
+        if isinstance(target, Workflow):
+            self._run_external_gha(report, source_path)
         return report
+
+    def _run_external_gha(self, report: Report, source_path: Optional[Path]) -> None:
+        """Fold zizmor's findings into a GitHub Actions report, or record
+        why that coverage is missing. Mutates `report` in place."""
+        from ..scanners import zizmor
+
+        limited = (
+            "GitHub Actions analysis used ciguard's native rules only "
+            "({reason}). Classes such as cache poisoning, credential "
+            "persistence in artifacts and spoofable bot checks were not "
+            "examined. Install zizmor (https://docs.zizmor.sh) to cover them."
+        )
+        if not self.external_engines:
+            report.coverage_notes.append(limited.format(reason="external engines turned off"))
+            return
+        if source_path is None:
+            report.coverage_notes.append(limited.format(reason="no source file path available"))
+            return
+
+        result = zizmor.scan(Path(source_path), offline=self.offline)
+        if not result.ran:
+            report.coverage_notes.append(limited.format(reason=result.note or "zizmor did not run"))
+            return
+
+        report.engines.append(f"zizmor {result.version or 'unknown version'}")
+        extra = zizmor.drop_duplicates(report.findings, result.findings)
+        if extra:
+            report.findings.extend(extra)
+            report.risk_score = self._calculate_risk(report.findings)
+            report.summary = self._build_summary(report.findings)
 
     def _run_sca(self, target: Union[Pipeline, Workflow, Jenkinsfile]) -> List[Finding]:
         """Run every SCA rule against the target. Each rule receives the

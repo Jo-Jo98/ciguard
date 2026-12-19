@@ -351,6 +351,12 @@ class Report(BaseModel):
     scanner_findings: List[Any] = Field(default_factory=list)  # List[ScannerFinding]
     delta: Optional[Delta] = None         # populated when --baseline supplied (v0.5+)
     scanner_version: str = ""             # ciguard version that produced this report (v0.5+)
+    # Analysis engines that contributed findings, e.g. ["ciguard 0.12.0",
+    # "zizmor 1.33.1"], and plain-language notes on any coverage that was
+    # not available for this scan (v0.12+). An audit report has to say
+    # what was and was not examined.
+    engines: List[str] = Field(default_factory=list)
+    coverage_notes: List[str] = Field(default_factory=list)
     suppressed: List[Finding] = Field(default_factory=list)  # findings hidden by .ciguardignore (v0.7+)
     ignore_warnings: List[str] = Field(default_factory=list) # expired-suppression notes (v0.7+)
     ignore_file_path: Optional[str] = None                   # source path of applied ignore file (v0.7+)

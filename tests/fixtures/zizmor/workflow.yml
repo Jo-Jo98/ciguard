@@ -1,0 +1,27 @@
+# Recorded-output fixture for the zizmor integration tests.
+# `sample_output.json` next to this file is what zizmor 1.33.1 printed for
+# it (`zizmor --offline --no-config --no-exit-codes --format json-v1`).
+# Regenerate both together if this file changes.
+name: release
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.actor == 'dependabot[bot]' || contains('refs/heads/main refs/heads/release', github.ref)
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          cache: npm
+      - uses: tj-actions/changed-files@v45
+      - run: |
+          echo "BRANCH=${{ github.event.workflow_run.head_branch }}" >> $GITHUB_ENV
+      - run: ./publish.sh
+        env:
+          ALL: ${{ toJSON(secrets) }}

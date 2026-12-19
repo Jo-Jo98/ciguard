@@ -19,3 +19,14 @@ import pytest
 @pytest.fixture(autouse=True)
 def _isolate_mcp_audit_log(tmp_path, monkeypatch):
     monkeypatch.setenv("CIGUARD_MCP_AUDIT_PATH", str(tmp_path / "mcp-audit.jsonl"))
+
+
+@pytest.fixture(autouse=True)
+def _no_external_scanners(monkeypatch):
+    """Keep the suite hermetic: by default no test starts an external
+    analyser (zizmor, Semgrep, Scorecard), whatever happens to be installed
+    on the machine running it. Without this, the findings a GitHub Actions
+    fixture produces would depend on whether the developer has zizmor on
+    PATH. Tests that exercise the integrations opt back in with
+    `monkeypatch.delenv("CIGUARD_NO_SCANNERS")`."""
+    monkeypatch.setenv("CIGUARD_NO_SCANNERS", "1")

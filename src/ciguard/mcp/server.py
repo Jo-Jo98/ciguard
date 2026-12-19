@@ -102,7 +102,7 @@ def _scan_one(
     else:
         target = GitLabCIParser().parse_file(path)
     engine = AnalysisEngine(sca_offline=offline)
-    report = engine.analyse(target, pipeline_name=path.name)
+    report = engine.analyse(target, pipeline_name=path.name, source_path=path)
 
     if not no_ignore:
         ig_path = ignore_file

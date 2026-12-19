@@ -174,6 +174,25 @@ class PDFReporter:
             ("BOX",        (0, 0), (-1, -1), 0, colors.white),
         ]))
         elements.append(grade_table)
+
+        # Why the grade is what it is, and what did (and did not) examine
+        # this pipeline. An audit deliverable has to state both.
+        scope_lines = []
+        if score.cap_reason:
+            scope_lines.append(
+                f"Grade ceiling: {score.cap_reason} "
+                f"(weighted score before the ceiling: {score.uncapped_overall}/100)."
+            )
+        if getattr(report, "engines", None):
+            scope_lines.append("Engines: " + ", ".join(report.engines))
+        for note in getattr(report, "coverage_notes", []):
+            scope_lines.append("Coverage gap: " + note)
+        if scope_lines:
+            from xml.sax.saxutils import escape as _xml_escape
+            elements.append(Spacer(1, 0.6*cm))
+            for line in scope_lines:
+                elements.append(Paragraph(_xml_escape(line), styles["CoverInfo"]))
+
         elements.append(PageBreak())
         return elements
 
