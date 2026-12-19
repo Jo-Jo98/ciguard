@@ -30,8 +30,12 @@ import atheris
 with atheris.instrument_imports():
     # Imported inside the context so PyYAML and ciguard are both
     # instrumented for coverage.
-    import yaml  # noqa: F401
+    import yaml
     import targets
+
+# PyYAML is imported above only to be instrumented. This reference tells
+# static analysers the import is deliberate.
+_INSTRUMENTED = (yaml.__name__, targets.__name__)
 
 
 def TestOneInput(data: bytes) -> None:

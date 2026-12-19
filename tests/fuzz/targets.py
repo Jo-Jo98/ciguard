@@ -58,4 +58,6 @@ def fuzz_one(target: int, payload: str) -> None:
     try:
         run_target(target, payload)
     except EXPECTED:
+        # Bad input that the parser rejected in an expected way. That is the
+        # parser working, not a finding, so there is nothing to do.
         pass
