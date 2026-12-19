@@ -112,7 +112,7 @@ def _eol_severity_and_label(days_until_eol: int) -> tuple[Severity, str, str]:
     fragment. Negative days = past EOL; positive = approaching.
 
     Graduated tiers (v0.6.1):
-        days < -90       → CRITICAL  (long past EOL)
+        days < -90       → HIGH      (long past EOL)
         -90 ≤ days < 0   → HIGH      (recently past EOL)
         0 ≤ days ≤ 90    → HIGH      (imminent, within a quarter)
         91 ≤ days ≤ 180  → MEDIUM    (within ~6 months)
@@ -120,7 +120,9 @@ def _eol_severity_and_label(days_until_eol: int) -> tuple[Severity, str, str]:
         days > 365       → INFO      (caller should treat as out-of-scope)
     """
     if days_until_eol < -_CRITICAL_DAYS_PAST_EOL:
-        return Severity.CRITICAL, "long past EOL", f"{abs(days_until_eol)} days past EOL"
+        # High, not Critical (v0.12 calibration): an unpatched base image
+        # is a missing control, not something exploitable as written.
+        return Severity.HIGH, "long past EOL", f"{abs(days_until_eol)} days past EOL"
     if days_until_eol < 0:
         return Severity.HIGH, "recently past EOL", f"{abs(days_until_eol)} days past EOL"
     if days_until_eol <= _HIGH_RUNWAY_DAYS:

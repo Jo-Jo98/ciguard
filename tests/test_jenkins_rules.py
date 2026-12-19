@@ -121,7 +121,7 @@ class TestRun002:
         findings = rule_jkn_run_002(_bad())
         assert len(findings) == 1
         assert "privileged" in findings[0].evidence.lower() or "docker.sock" in findings[0].evidence
-        assert findings[0].severity.value == "Critical"
+        assert findings[0].severity.value == "High"
 
     def test_silent_on_clean_args(self):
         assert rule_jkn_run_002(_good()) == []

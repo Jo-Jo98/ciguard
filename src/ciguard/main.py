@@ -1152,6 +1152,10 @@ def _print_terminal_report(report) -> None:
     print(f"{_BOLD}  ciguard Scan Results — {report.pipeline_name}{_RESET}")
     print(f"{'=' * 60}")
     print(f"  Risk Score : {gc}{_BOLD}{score.overall}/100{_RESET}  Grade: {gc}{_BOLD}{score.grade}{_RESET}")
+    if score.cap_reason:
+        print(f"  {_DIM}Capped from {score.uncapped_overall}/100 ({score.cap_reason}){_RESET}")
+    if getattr(report, "engines", None):
+        print(f"  Engines    : {', '.join(report.engines)}")
     print(f"{'=' * 60}\n")
 
     print(f"  {_BOLD}Category Scores:{_RESET}")

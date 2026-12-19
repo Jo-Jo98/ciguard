@@ -218,21 +218,21 @@ class TestSCAEol:
         ])
         self.client = EndOfLifeClient(cache_dir=self.tmp, offline=True)
 
-    def test_critical_finding_for_long_past_eol(self):
+    def test_high_finding_for_long_past_eol(self):
         pipe = _make_pipeline({"build": "python:3.9-slim"})
         findings = rule_sca_eol(pipe, self.client, _offline_osv(self.tmp))
         assert len(findings) == 1
         f = findings[0]
         assert f.rule_id == "SCA-EOL-002"  # language runtime
-        assert f.severity == Severity.CRITICAL
+        assert f.severity == Severity.HIGH
         assert "python" in f.evidence.lower()
 
-    def test_critical_finding_for_alpine_eol(self):
+    def test_high_finding_for_alpine_eol(self):
         pipe = _make_pipeline({"build": "alpine:3.16"})
         findings = rule_sca_eol(pipe, self.client, _offline_osv(self.tmp))
         assert len(findings) == 1
         assert findings[0].rule_id == "SCA-EOL-001"  # OS base
-        assert findings[0].severity == Severity.CRITICAL
+        assert findings[0].severity == Severity.HIGH
 
     def test_supported_image_emits_no_finding(self):
         pipe = _make_pipeline({"build": "python:3.13-slim"})
@@ -321,7 +321,7 @@ class TestEngineScaOptOut:
         # on tag.
         eol_findings = [f for f in sca_findings if f.rule_id.startswith("SCA-EOL-")]
         assert len(eol_findings) >= 1
-        assert any(f.severity == Severity.CRITICAL for f in eol_findings)
+        assert any(f.severity == Severity.HIGH for f in eol_findings)
 
 
 # ---------------------------------------------------------------------------
@@ -356,9 +356,11 @@ class TestEolGraduatedTiers:
         181 ≤ days ≤ 365  → Low     (NEW)
         days > 365        → Info (caller should treat as out-of-scope)
     """
-    def test_long_past_eol_is_critical(self):
+    def test_long_past_eol_is_high(self):
+        # v0.12 calibration: an unpatched base image is a missing control
+        # (High), not something exploitable as written (Critical).
         sev, _, _ = _eol_severity_and_label(-200)
-        assert sev == Severity.CRITICAL
+        assert sev == Severity.HIGH
 
     def test_recently_past_eol_is_high(self):
         sev, _, _ = _eol_severity_and_label(-30)

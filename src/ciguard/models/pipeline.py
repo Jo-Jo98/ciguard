@@ -267,6 +267,12 @@ class RiskScore(BaseModel):
     deployment_governance: float
     supply_chain: float
     grade: str
+    # Severity ceiling (v0.12). `overall` is the weighted category score
+    # after the ceiling; `uncapped_overall` keeps the weighted score before
+    # it, and `cap_reason` says which ceiling applied. Both stay None when
+    # no ceiling lowered the score.
+    uncapped_overall: Optional[float] = None
+    cap_reason: Optional[str] = None
 
     @classmethod
     def grade_from_score(cls, score: float) -> str:

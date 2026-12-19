@@ -127,7 +127,7 @@ def rule_jkn_iam_001(jf: Jenkinsfile) -> List[Finding]:
                 "set to a literal value that pattern-matches a secret. "
                 "Anyone with read access to the repo can see it."
             ),
-            severity=Severity.HIGH,
+            severity=Severity.CRITICAL,
             category=Category.IDENTITY_ACCESS,
             location=location,
             evidence=f"{binding.key} = '<redacted, {len(binding.value)} chars>'",
@@ -244,7 +244,7 @@ def rule_jkn_run_002(jf: Jenkinsfile) -> List[Finding]:
                         "escape the container sandbox and reach the host and "
                         "any other tenant on the same Jenkins controller."
                     ),
-                    severity=Severity.CRITICAL,
+                    severity=Severity.HIGH,
                     category=Category.RUNNER_SECURITY,
                     location=location,
                     evidence=f"args '{agent.args}'",

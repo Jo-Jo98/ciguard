@@ -212,7 +212,7 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
                             "enabling arbitrary code execution if the remote resource "
                             "is compromised."
                         ),
-                        severity=Severity.CRITICAL,
+                        severity=Severity.HIGH,
                         category=Category.PIPELINE_INTEGRITY,
                         location=job.name,
                         evidence=line.strip()[:200],
@@ -258,7 +258,7 @@ def rule_pipe_004(pipeline: Pipeline) -> List[Finding]:
                     "environment. Without it, any pipeline run can deploy "
                     "unchecked."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.PIPELINE_INTEGRITY,
                 location=job.name,
                 evidence=f"Job '{job.name}' deploys without an environment block",
@@ -486,7 +486,7 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                     "`privileged = true`. A privileged container can escape to "
                     "the host, compromising all other workloads on the runner."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.RUNNER_SECURITY,
                 location=job.name,
                 evidence=f"services: {[s for s in job.services if dind_pattern.search(s)]}",
@@ -508,7 +508,7 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                     "A script uses `--privileged` flag when running a container, "
                     "granting the container full host capabilities."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.RUNNER_SECURITY,
                 location=job.name,
                 evidence=next(
@@ -783,7 +783,7 @@ def rule_dep_001(pipeline: Pipeline) -> List[Finding]:
                     "pipeline will deploy to production — including pipelines "
                     "triggered by force-pushed commits or compromised branches."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.DEPLOYMENT_GOVERNANCE,
                 location=job.name,
                 evidence=(
@@ -920,7 +920,7 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
                             "compromises the hosting server can replace the script "
                             "and execute arbitrary code in your pipeline."
                         ),
-                        severity=Severity.CRITICAL,
+                        severity=Severity.HIGH,
                         category=Category.SUPPLY_CHAIN,
                         location=job.name,
                         evidence=line.strip()[:200],

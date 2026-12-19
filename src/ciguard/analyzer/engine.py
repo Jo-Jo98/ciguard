@@ -52,6 +52,20 @@ _CATEGORY_CAP: Dict[Severity, float] = {
     Severity.INFO: 5.0,
 }
 
+# Severity ceilings on the overall score. The weighted category score
+# dilutes a single finding (one Critical in a 25%-weight category costs
+# 6 points, which still reads as an A). An audit grade must not do that:
+# a pipeline with a Critical finding cannot grade above D, three or more
+# Criticals is an F, and a pipeline with a High finding cannot grade above
+# B. The weighted score still applies below the ceiling, so many findings
+# keep pushing the score down.
+_SCORE_CEILING: Dict[Severity, float] = {
+    Severity.CRITICAL: 69.0,   # D at best
+    Severity.HIGH: 89.0,       # B at best
+}
+_MANY_CRITICALS = 3            # this many Criticals or more ...
+_MANY_CRITICALS_CEILING = 59.0  # ... is an F
+
 _CATEGORY_MAP: Dict[Category, str] = {
     Category.PIPELINE_INTEGRITY: "pipeline_integrity",
     Category.IDENTITY_ACCESS: "identity_access",
@@ -280,8 +294,30 @@ class AnalysisEngine:
         )
         overall = round(max(0.0, min(100.0, overall)), 1)
 
+        # Severity ceiling: the worst severity present bounds the grade.
+        uncapped_overall = None
+        cap_reason = None
+        for severity in (Severity.CRITICAL, Severity.HIGH):
+            count = sum(1 for f in findings if f.severity == severity)
+            if not count:
+                continue
+            ceiling = _SCORE_CEILING[severity]
+            if severity == Severity.CRITICAL and count >= _MANY_CRITICALS:
+                ceiling = _MANY_CRITICALS_CEILING
+            if overall > ceiling:
+                uncapped_overall = overall
+                overall = ceiling
+                noun = "finding" if count == 1 else "findings"
+                cap_reason = (
+                    f"{count} {severity.value} {noun}: grade cannot exceed "
+                    f"{RiskScore.grade_from_score(ceiling)}"
+                )
+            break  # only the worst severity present sets the ceiling
+
         return RiskScore(
             overall=overall,
+            uncapped_overall=uncapped_overall,
+            cap_reason=cap_reason,
             pipeline_integrity=round(category_scores["pipeline_integrity"], 1),
             identity_access=round(category_scores["identity_access"], 1),
             runner_security=round(category_scores["runner_security"], 1),

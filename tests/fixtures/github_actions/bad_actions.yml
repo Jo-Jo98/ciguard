@@ -14,6 +14,10 @@ on:
   # (no `persist-credentials: false`), this is also a token-theft vector
   # and triggers GHA-IAM-006.
   pull_request_target:
+  # GHA-PIPE-005: workflow_run runs privileged after another workflow.
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
 
 # Excessive default permissions — every job inherits write-all on every scope.
 permissions: write-all
@@ -33,6 +37,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Announce PR
+        # GHA-PIPE-003: attacker-controlled PR title expanded into the shell.
+        run: echo "Building ${{ github.event.pull_request.title }}"
       - name: Install via curl-pipe-bash
         # PIPE-003 / SC-001 — fetch-and-execute against unpinned URL.
         run: |
@@ -57,7 +64,10 @@ jobs:
     # No `environment:` block → no GitHub deployment-environment protection rules
     # (analogue of GitLab DEP-001 / PIPE-004).
     steps:
+      # GHA-PIPE-004: checks out the PR head inside pull_request_target.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - name: Deploy
         env:
           DEPLOY_TOKEN: "demo-only-not-a-real-secret"   # IAM-001
