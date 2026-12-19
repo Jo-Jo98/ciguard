@@ -502,7 +502,8 @@ body {
   background: var(--bg);
 }
 .brand { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
-.brand .product { font-size: 12px; color: var(--fg-dim); letter-spacing: 0.04em; text-transform: uppercase; }
+/* No text-transform here: upper-casing turned the mark into "CIGUARD". */
+.brand .product { font-size: 12px; color: var(--fg-dim); letter-spacing: 0.04em; }
 .brand h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .brand .platform-chip {
   font-size: 11px;
@@ -1151,7 +1152,7 @@ _VIEWER_JS = r"""
 
   // ---- Layout constants ----
   const NODE_W  = 240;
-  const NODE_H  = 110;
+  const NODE_H  = 116;
   const COL_GAP = 80;
   const ROW_GAP = 22;
   const PAD_X   = 48;
@@ -1894,7 +1895,7 @@ def render(report: Report) -> str:
   </div>
   <header class="app-header">
     <div class="brand">
-      <span class="product">ciguard audit</span>
+      <span class="product">CIGuard audit</span>
       <h1>{_html_escape(meta['pipeline_name'])}</h1>
       <span class="platform-chip">{_html_escape(meta['platform'])}</span>
     </div>
