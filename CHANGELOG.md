@@ -5,6 +5,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**Highlights:** detection and grading overhaul for the audit use case. A head-to-head against zizmor 1.33.1 on five workflows (four with textbook weaknesses) showed ciguard grading all five A, including a workflow with a remote-code-execution script injection that scored 100. This change set closes that gap: three new GitHub Actions rules, severity ceilings on the grade, a recalibrated Critical tier, zizmor as an optional second engine, and a pipeline map that draws the flow on all three platforms. Test count: 1004 to 1082.
+
+### Changed (behaviour: read before upgrading)
+
+- **Severity ceilings on the grade.** The weighted score diluted single findings: one Critical cost about 6 points and still graded A. The worst severity present now sets a ceiling: any High caps the score at 89 (B), one or two Criticals at 69 (D), three or more Criticals at 59 (F). The weighted score still applies below the ceiling. `RiskScore` gains `cap_reason` and `uncapped_overall`; terminal, HTML and PDF reports print the reason. Policies that use `min_risk_score` see the capped score.
+- **Critical now has one meaning: exploitable as written, or a credential is exposed.** Rules that describe a missing or weak control move from Critical to High: `PIPE-003`, `SC-001`, `GHA-SC-001` (fetch-and-execute), `RUN-002`, `GHA-RUN-002`, `JKN-RUN-002` (privileged containers), `PIPE-004`, `DEP-001`, `GHA-DEP-001` (deploy governance), `GHA-IAM-006`, `GHA-SC-003`, `GHA-PIPE-002` (the `pull_request_target` trigger on its own) and the long-past-EOL tier of `SCA-EOL-001/002`. `JKN-IAM-001` (hardcoded secret in a Jenkinsfile) moves from High to Critical, to match `IAM-001` and `GHA-IAM-001`. Without this, the ceilings would grade almost every real pipeline D. Baselines stay valid: fingerprints do not include severity. `--fail-on Critical` gates and the exit code 2 path trigger on fewer findings than before; use `--fail-on High` to keep the old strictness.
+- **GitHub Actions jobs are keyed by job id, not display name, in the report's job list.** Finding locations (`jobs.<id>...`) and `needs:` both reference ids, so findings on a job with a `name:` were shown as pipeline-level and no dependency edges were drawn.
+- **GitLab pipelines with no `stages:` block now get GitLab's default stage order** (`.pre`, `build`, `test`, `deploy`, `.post`) instead of the order jobs appear in the file.
+
+### Added
+
+- **`GHA-PIPE-003` Script Injection via Untrusted Context.** Flags attacker-controlled context values (`github.event.issue.title`, `pull_request.body`, `comment.body`, `github.head_ref`, `workflow_run.head_branch`, commit messages and the rest of GitHub's untrusted-input list) expanded with `${{ }}` into `run:` or into `actions/github-script`'s `script:`. Critical on triggers that carry a write token or secrets (`issues`, `issue_comment`, `pull_request_target`, `discussion`, `discussion_comment`, `workflow_run`), High otherwise. Values routed through `env:` are not flagged.
+- **`GHA-PIPE-004` Untrusted Code Checkout in Privileged Workflow** (Critical). A `pull_request_target` or `workflow_run` workflow that checks out the pull request's code, through `actions/checkout` `ref:` / `repository:` or through `gh pr checkout` / `git fetch ... pull/`.
+- **`GHA-PIPE-005` Privileged workflow_run Trigger** (High). Reports the trigger once and names any step that downloads artifacts from the triggering run.
+- **zizmor as an optional second engine for GitHub Actions** (`ciguard.scanners.zizmor`). When `zizmor` is on PATH, its findings join the report as `ZIZMOR-<audit>` with `source: zizmor`, and take part in scoring, grading, baselines, `.ciguardignore`, SARIF, PDF and the pipeline map. Findings that restate a native rule at the same place are dropped. Runs with `--offline`, `--no-config` and no GitHub token unless `CIGUARD_ZIZMOR_ONLINE=1`. Honours `--no-scanners`. The GitHub App does not run it. `AnalysisEngine.analyse()` takes an optional `source_path`; `AnalysisEngine`, `scan_one()` and `scan_repo()` take `external_engines`.
+- **Engines and coverage gaps in every report.** `Report.engines` lists what examined the pipeline. `Report.coverage_notes` says what could not be examined, for example a GitHub Actions scan without zizmor. `scan-repo` output carries both.
+- **`scripts/build_rule_catalog.py`** regenerates the packaged rule catalog; `--check` fails when it is stale.
+
+### Fixed
+
+- **MCP `list_rules` and `explain_rule` returned nothing on a `pip install`.** The rule catalog was harvested from `tests/fixtures/`, which is not in the wheel, so the catalog was empty outside a source checkout (verified against the published 0.11.2 wheel: 0 rules). The catalog is now generated into `src/ciguard/rule_catalog.json` and shipped as package data (39 rules, including `GHA-IAM-005`, which the harvest previously missed). A test compares the packaged file with a fresh harvest.
+- **Pipeline map showed no flow for most pipelines.** Columns came from `needs:` depth only, so a stage-based GitLab pipeline collapsed into one column labelled with the most common stage, and GitHub Actions and Jenkins jobs had no edges at all. GitLab now lays out one column per stage in run order with stage-order arrows; GitHub Actions `needs:` and Jenkins stage sequence become edges; GitHub Actions jobs no longer show the GitLab default stage "test"; production environments are flagged on GitHub Actions jobs.
+- **Internal project wording in the report.** The pipeline-level findings banner ended with "Resolves the gap noted in Slice 14a closeout."
+- **Three date-dependent tests in `tests/test_sca_rules.py` expired on 2026-09-23.** They seeded EOL dates relative to a fixed calendar date while the rule reads the real clock. They now seed relative to the real clock.
+- **Test suite depended on what was installed.** An autouse fixture sets `CIGUARD_NO_SCANNERS=1` so no test starts an external analyser unless it opts in.
+
+### Documentation
+
+- README: severity definitions and ceilings, the zizmor section, the network-egress table, and rule counts (GitHub Actions 12 to 15, total 46 to 49).
+- README no longer says Semgrep CE, OpenSSF Scorecard and GitLab native reports are integrated. The adapters in `ciguard.scanners` have had no caller since the initial commit; `--no-scanners` had nothing to disable until the zizmor integration.
+
 ### Security disclosures (post-release CVE allocation)
 
 - **Three of the four 2026-04-27 Cycle 1 GHSAs were assigned CVE identifiers on 2026-05-05** by GitHub via MITRE in a sequential block. These reference vulnerabilities that were already fixed in v0.8.2; no new code change. Downstream consumers (Snyk / Tenable / NVD-driven tooling) can now correlate to CVE records:

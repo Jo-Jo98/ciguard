@@ -74,17 +74,17 @@ Exit codes: `0` clean, `2` critical findings, `1` error.
 
 ## Features
 
-- **Three platforms** — GitLab CI (19 rules), GitHub Actions (12 rules covering supply-chain, IAM, runner, deploy-governance, plus advanced GHA-specific risks: `pull_request_target` misuse, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
-- **46 deterministic security rules** across 6 categories
+- **Three platforms** — GitLab CI (19 rules), GitHub Actions (15 rules covering supply-chain, IAM, runner, deploy-governance, plus the GHA event-model risks: script injection through attacker-controlled contexts, checkout of untrusted pull-request code in privileged workflows, `pull_request_target` and `workflow_run` triggers, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
+- **49 deterministic security rules** across 6 categories
   (Pipeline Integrity, Identity & Access, Runner Security, Artifact Handling, Deployment Governance, Supply Chain),
   including a cross-platform pin-discipline family (`SCA-PIN-001/002/004`) covering digest pinning, mutable-tag detection, and Helm chart version pinning
 - **Policy engine** — 17 built-in organisational policies (7 GitLab CI + 6 GitHub Actions + 4 Jenkins) plus custom YAML policies. Each built-in declares the platforms it applies to; the evaluator filters automatically.
-- **Scanner integrations** — Semgrep CE, OpenSSF Scorecard, GitLab native security artifacts (all optional, graceful when unavailable)
+- **Second engine for GitHub Actions**: when [zizmor](https://docs.zizmor.sh) is on PATH, ciguard runs it and folds its findings into the same report, grade, baseline and suppression flow (optional, offline by default; see [GitHub Actions deep analysis](#github-actions-deep-analysis-zizmor)). Adapters for Semgrep CE, OpenSSF Scorecard and GitLab native security reports exist in `ciguard.scanners`, but no command calls them yet.
 - **AI enrichment** — optional Claude / OpenAI executive summaries and remediation plans
 - **Four report formats** — HTML (dark, self-contained, no CDN), JSON (API-ready), PDF (8 sections, audit-grade), SARIF 2.1.0 (uploads to GitHub Code Scanning → Security tab)
 - **Web UI** — drag-and-drop upload, live results, downloadable reports
 - **REST API** — FastAPI with OpenAPI docs at `/api/docs`
-- **Risk scoring** — weighted A–F grade with per-category breakdown
+- **Risk scoring**: weighted A to F grade with per-category breakdown and severity ceilings (a Critical finding cannot grade above D)
 - **Compliance mapping** — ISO 27001, SOC 2, NIST CSF on every finding
 
 ## Validated against real-world pipelines
@@ -133,6 +133,29 @@ Weighted score across 6 categories — each contributes a percentage of the over
 | Artifact Handling | 7.5% |
 
 **Grades:** A (90–100), B (80–89), C (70–79), D (60–69), F (<60).
+
+### Severity ceilings
+
+The weighted score alone dilutes a single serious finding: one Critical in a 25%-weight category costs about 6 points, which would still read as an A. An audit grade must not do that, so the worst severity present puts a ceiling on the score:
+
+| Worst finding present | Ceiling |
+|---|---|
+| 3 or more Critical | 59 (F) |
+| 1 or 2 Critical | 69 (D at best) |
+| Any High | 89 (B at best) |
+| Medium or lower only | none |
+
+The weighted score still applies below the ceiling. When a ceiling lowers the score, every report says so: the terminal, HTML and PDF outputs print the reason, and JSON carries `risk_score.cap_reason` and `risk_score.uncapped_overall`.
+
+### What the severities mean
+
+| Severity | Meaning | Examples |
+|---|---|---|
+| **Critical** | Exploitable as written, or a credential is exposed. No second failure is needed. | Hardcoded secret; attacker-controlled text expanded into a script on a privileged trigger; pull-request code checked out in a `pull_request_target` workflow |
+| **High** | A control is missing or weak. One further failure (compromised dependency, malicious insider, runner co-tenant) reaches credentials or production. | Unpinned action or image; privileged container; fetch-and-execute install script; production deploy with no approval gate; end-of-life base image |
+| **Medium / Low / Info** | Hardening and hygiene. | Artifacts without expiry; tag-pinned rather than digest-pinned image |
+
+Up to v0.11.2 several High-class weaknesses (privileged Docker-in-Docker, `curl | bash`, deploy jobs without an approval gate, end-of-life images, `secrets: inherit` to an unpinned workflow) were rated Critical. They are High from v0.12, so that Critical keeps one meaning. Existing baselines stay valid: a finding's fingerprint does not include its severity.
 
 ## MCP server (AI-native integration)
 
@@ -216,6 +239,22 @@ The fingerprint is stable — the same evidence string always hashes to the same
 **Audit trail:** every MCP invocation appends one JSONL record at `~/.ciguard/mcp-audit.jsonl` (override with `CIGUARD_MCP_AUDIT_PATH`, disable with `CIGUARD_MCP_AUDIT_DISABLED=1`). Each record carries `{ts, tool, redact_level, args, response_bytes, had_error}`. The `args` object is redaction-aware — what the audit log captures matches what the response leaked, no more. `tail -f ~/.ciguard/mcp-audit.jsonl` shows the AI agent's tool calls in real time during incident response.
 
 **Workspace allowlist (`CIGUARD_MCP_ROOT`):** when set, every tool that takes a path argument refuses paths outside the allowlist. Defence-in-depth on the path-traversal class. Stays optional — local-dev usage works without it.
+
+## GitHub Actions deep analysis (zizmor)
+
+ciguard's own GitHub Actions rules cover the weaknesses that are exploitable as written. [zizmor](https://docs.zizmor.sh) covers a much longer tail: cache poisoning, credential persistence in artifacts, spoofable bot checks, over-provisioned secrets, unsound `contains()` conditions, `GITHUB_ENV` writes, and more. ciguard does not re-implement that tail. If zizmor is on PATH, ciguard runs it against each workflow and merges the results:
+
+```bash
+pip install zizmor          # or: brew install zizmor
+ciguard scan --input .github/workflows/release.yml --output report.html
+```
+
+- zizmor findings appear as ordinary findings with rule ids `ZIZMOR-<audit>` and `source: zizmor`. They count toward the score and grade, show on the pipeline map, flow into SARIF / PDF / JSON, and can be baselined or suppressed in `.ciguardignore` like any other finding.
+- Where a zizmor audit and a native rule describe the same weakness at the same place (for example `template-injection` and `GHA-PIPE-003` on one step), only the native finding is reported.
+- Every report lists the engines that ran. When zizmor is not installed, GitHub Actions reports carry a **coverage gap** note that names what was not examined, so a clean result is never mistaken for a full one.
+- zizmor always runs with `--offline` and with `GH_TOKEN` / `GITHUB_TOKEN` removed from its environment. Set `CIGUARD_ZIZMOR_ONLINE=1` to allow its online audits (known-vulnerable actions, impostor commits); `ciguard --offline` still overrides that.
+- The scanned repository's own `zizmor.yml` is ignored (`--no-config`). Suppressions belong in `.ciguardignore`, where a written reason is mandatory.
+- `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) turns the integration off. The GitHub App never runs zizmor: it scans repositories it does not control, and that change to its threat model has not been reviewed.
 
 ## Suppressing findings (`.ciguardignore`)
 
@@ -444,9 +483,11 @@ Every outbound network call ciguard can make, why it makes it, and how to disabl
 | `endoflife.date` | SCA EOL/EOS lookups for container base images + language runtimes (rules `SCA-EOL-001/002/003`, `SCA-EOS-001`) AND infrastructure-inventory cycle lookups (`ciguard inventory`) | `--offline` |
 | Operator-supplied admin APIs (Jenkins, GitLab self-host, GHE, Nexus, JFrog Artifactory, SonarQube, ArgoCD, Harbor) | `ciguard inventory` only, and only when `CIGUARD_<TOOL>_URL` + auth env vars are set. No discovery; strict env-var gate. | unset the env vars |
 | `api.anthropic.com` / `api.openai.com` | LLM enrichment (executive summary + remediation) — **opt-in only** | omit `--llm` (default) |
-| Semgrep registry, OpenSSF Scorecard | External scanner integrations — only run when their binaries are installed and present on PATH | `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) |
+| None (zizmor, local process) | GitHub Actions scans, when the `zizmor` binary is on PATH. Runs with `--offline` and no GitHub token, so it makes no network call | `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) |
+| `api.github.com` (via zizmor) | Only when `CIGUARD_ZIZMOR_ONLINE=1` is set and `--offline` is not: zizmor's online audits | leave `CIGUARD_ZIZMOR_ONLINE` unset (default), or `--offline` |
+| Semgrep registry, OpenSSF Scorecard | Not reachable today: the adapters exist in `ciguard.scanners` but no command calls them | n/a |
 
-`--offline` covers the SCA path: cache-only reads, no HTTP. `--no-scanners` disables the external-binary lane (Semgrep / Scorecard / GitLab native) entirely. Use both together for a fully hardened, network-free run:
+`--offline` covers the SCA path: cache-only reads, no HTTP. `--no-scanners` disables the external-binary lane (zizmor) entirely. Use both together for a fully hardened, network-free run:
 
 ```bash
 ciguard scan-repo . --offline --no-scanners
