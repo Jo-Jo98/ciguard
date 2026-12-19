@@ -82,6 +82,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 ciguard = [
+    "rule_catalog.json",
     "reporter/templates/*.html",
     "reporter/_assets/*.js",
     "web/templates/*.html",
