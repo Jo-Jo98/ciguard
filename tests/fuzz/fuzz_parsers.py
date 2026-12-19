@@ -33,10 +33,6 @@ with atheris.instrument_imports():
     import yaml
     import targets
 
-# PyYAML is imported above only to be instrumented. This reference tells
-# static analysers the import is deliberate.
-_INSTRUMENTED = (yaml.__name__, targets.__name__)
-
 
 def TestOneInput(data: bytes) -> None:
     fdp = atheris.FuzzedDataProvider(data)
@@ -49,6 +45,9 @@ def TestOneInput(data: bytes) -> None:
 
 
 def main() -> None:
+    # In the log, so a crash report says which PyYAML it was found on: what
+    # PyYAML raises on a malformed scalar has differed between releases.
+    print(f"fuzz_parsers: PyYAML {yaml.__version__}", file=sys.stderr)
     atheris.Setup(sys.argv, TestOneInput)
     atheris.Fuzz()
 
