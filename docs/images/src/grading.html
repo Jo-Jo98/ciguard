@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CIGuard: grading</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { width: 1200px; height: 720px; }
+  header { position: absolute; left: 56px; top: 44px; right: 56px; }
+  header h2 { margin-top: 10px; }
+  header .lede { margin-top: 12px; font-size: 19.5px; }
+
+  /* The scale, with one worked example drawn on it: the demo pipeline's
+     weighted score lands in C, and its one Critical finding moves it to D. */
+  .scale { position: absolute; left: 56px; top: 268px; width: 1088px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .tile {
+    height: 78px; border-radius: 12px; border: 1.5px solid currentColor;
+    display: grid; grid-template-columns: 52px 1fr; align-items: center; padding: 0 16px;
+  }
+  .tile b { font-size: 34px; font-weight: 700; }
+  .tile span { font-size: 16.5px; font-weight: 600; color: var(--fg-soft); }
+  /* Grade colours are the report's own: A and B green, C amber, D orange, F red. */
+  .a, .b { color: #22c55e; background: rgba(34, 197, 94, 0.10); }
+  .c { color: #f59e0b; background: rgba(245, 158, 11, 0.10); }
+  .d { color: #f97316; background: rgba(249, 115, 22, 0.13); }
+  .f { color: #ef4444; background: rgba(239, 68, 68, 0.10); }
+  .tile.from { border-style: dashed; }
+  .tile.to { box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.22); }
+
+  .example { position: absolute; left: 56px; top: 206px; width: 1088px; height: 62px; }
+  .example svg { position: absolute; left: 0; top: 0; }
+  .example .cause {
+    position: absolute; left: 274px; top: 0; width: 320px; text-align: center;
+    font-size: 15.5px; font-weight: 700; color: var(--fg);
+  }
+  .notes { position: absolute; left: 56px; top: 354px; width: 1088px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .notes div { font-size: 15px; color: var(--fg-muted); text-align: center; line-height: 1.3; }
+  .notes b { color: var(--fg); font-weight: 700; }
+
+  .rules { position: absolute; left: 56px; top: 420px; width: 1088px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .rule { padding: 14px 18px; height: 92px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
+  .rule .when { font-size: 18.5px; font-weight: 700; color: var(--fg); line-height: 1.22; }
+  .rule .when small { display: block; font-size: 14.5px; font-weight: 500; color: var(--fg-muted); margin-top: 4px; }
+  .rule .cap { text-align: center; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); }
+  .rule .cap i {
+    display: grid; place-items: center; width: 44px; height: 44px; margin: 5px auto 0;
+    border-radius: 9px; border: 1.5px solid currentColor; font-style: normal; font-size: 23px; font-weight: 700;
+  }
+
+  .defs { position: absolute; left: 56px; top: 528px; width: 1088px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .def { padding: 14px 18px; height: 110px; }
+  .def p { font-size: 15.5px; color: var(--fg-muted); margin-top: 8px; line-height: 1.36; }
+  .def p b { color: var(--fg-soft); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Grading</div>
+    <h2>A grade <em>you can defend.</em></h2>
+    <p class="lede">A weighted score across six categories, with ceilings on top: a serious finding can never hide behind a good average.</p>
+  </header>
+
+  <div class="example">
+    <!-- Arrow from the centre of the C tile to the centre of the D tile.
+         Tiles are 208px wide with 12px gaps: D centre x=324, C centre x=544. -->
+    <svg width="1088" height="62" viewBox="0 0 1088 62" fill="none">
+      <path d="M544 58 C 544 24, 324 24, 324 51" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M316 43 L324 54 L332 43" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="cause">One Critical finding</div>
+  </div>
+
+  <div class="scale">
+    <div class="tile f"><b>F</b><span>Below 60</span></div>
+    <div class="tile d to"><b>D</b><span>60 to under 70</span></div>
+    <div class="tile c from"><b>C</b><span>70 to under 80</span></div>
+    <div class="tile b"><b>B</b><span>80 to under 90</span></div>
+    <div class="tile a"><b>A</b><span>90 and above</span></div>
+  </div>
+  <div class="notes">
+    <div></div>
+    <div><b>Reported: 69, grade D</b></div>
+    <div>74.5 on the weights alone</div>
+    <div></div>
+    <div>No High or Critical findings</div>
+  </div>
+
+  <div class="rules">
+    <div class="card rule">
+      <div class="when">Any High finding<small>A control is missing or weak</small></div>
+      <div class="cap">at best<i class="b">B</i></div>
+    </div>
+    <div class="card rule">
+      <div class="when">Any Critical finding<small>Exploitable as written</small></div>
+      <div class="cap">at best<i class="d">D</i></div>
+    </div>
+    <div class="card rule">
+      <div class="when">Three or more Critical<small>No average rescues this</small></div>
+      <div class="cap">always<i class="f">F</i></div>
+    </div>
+  </div>
+
+  <div class="defs">
+    <div class="card def"><span class="sev crit">Critical</span><p><b>Exploitable on its own.</b> Examples: a hardcoded secret, outside text run as code.</p></div>
+    <div class="card def"><span class="sev high">High</span><p><b>Exploitable after one more failure.</b> Examples: an unpinned action, a privileged container.</p></div>
+  </div>
+
+  <div class="footer-note">
+    <div class="lockup small"><svg viewBox="0 0 100 127" aria-hidden="true"><path d="M0 0H100V78.5L50 127L0 78.5Z" fill="#58a6ff"/><path d="M25 52H75" stroke="#0c1018" stroke-width="5.5"/><circle cx="25" cy="52" r="9.2" fill="#0c1018"/><circle cx="50" cy="52" r="9.2" fill="#0c1018"/><circle cx="75" cy="52" r="9.2" fill="#0c1018"/></svg><span class="wordmark">CIGuard</span></div>
+    <span class="note">The example is the demo pipeline. An aid for audits, not a certification or a guarantee.</span>
+    <span class="url">pip install ciguard</span>
+  </div>
+</body>
+</html>

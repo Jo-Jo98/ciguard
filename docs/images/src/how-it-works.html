@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CIGuard: how it works</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { width: 1200px; height: 690px; }
+  header { position: absolute; left: 56px; top: 44px; right: 56px; }
+  header h2 { margin-top: 10px; }
+  .steps { position: absolute; left: 56px; right: 56px; top: 168px; display: grid; grid-template-columns: 1fr 34px 1fr 34px 1fr; }
+  .step { padding: 24px 22px; height: 432px; }
+  .step .n {
+    width: 38px; height: 38px; border-radius: 50%; background: var(--brand); color: #06101f;
+    font-weight: 700; font-size: 20px; display: grid; place-items: center;
+  }
+  .step h3 { font-size: 25px; font-weight: 700; letter-spacing: -0.01em; margin-top: 16px; }
+  .step p { font-size: 17px; color: var(--fg-muted); margin-top: 8px; line-height: 1.42; height: 74px; }
+  .arrow { display: grid; place-items: center; }
+  .arrow svg { width: 26px; height: 26px; }
+
+  .rows { margin-top: 18px; display: grid; gap: 9px; }
+  .row {
+    background: var(--bg-code); border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 13px; height: 58px;
+  }
+  .row small { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); line-height: 1.2; }
+  .row code { display: block; font-size: 16px; color: var(--fg-soft); margin-top: 2px; white-space: nowrap; }
+
+  /* 5 x 31px + 4 x 9.5px = 193px, the same block height as columns 1 and 3 */
+  ul.checks { list-style: none; margin-top: 18px; display: grid; gap: 9.5px; }
+  ul.checks li {
+    height: 31px; display: flex; gap: 10px; align-items: center;
+    font-size: 15.5px; color: var(--fg-soft); white-space: nowrap;
+  }
+  ul.checks li .sev { width: 72px; text-align: center; font-size: 14px; padding: 4px 0; flex: none; }
+
+  .outs { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .out { background: var(--bg-code); border: 1px solid var(--line); border-radius: 9px; padding: 13px 13px; height: 92px; }
+  .out b { display: block; font-size: 17.5px; font-weight: 700; color: var(--fg); white-space: nowrap; }
+  .out span { display: block; font-size: 14.5px; color: var(--fg-dim); margin-top: 4px; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">How it works</div>
+    <h2>From pipeline file to audit report, <em>in one command.</em></h2>
+  </header>
+
+  <div class="steps">
+    <div class="card step">
+      <div class="n">1</div>
+      <h3>Point it at your pipeline</h3>
+      <p>It reads the file. No agent, no account, no access to your CI server.</p>
+      <div class="rows">
+        <div class="row"><small>GitLab CI</small><code>.gitlab-ci.yml</code></div>
+        <div class="row"><small>GitHub Actions</small><code>.github/workflows/*.yml</code></div>
+        <div class="row"><small>Jenkins</small><code>Jenkinsfile</code></div>
+      </div>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17M14 6l6 6-6 6"/></svg></div>
+
+    <div class="card step">
+      <div class="n">2</div>
+      <h3>It checks every job</h3>
+      <p>Each finding is rated by how exploitable it is. For example:</p>
+      <ul class="checks">
+        <li><span class="sev crit">Critical</span>Hardcoded secrets</li>
+        <li><span class="sev crit">Critical</span>Outside text run as code</li>
+        <li><span class="sev high">High</span>Unpinned images and actions</li>
+        <li><span class="sev high">High</span>Privileged containers</li>
+        <li><span class="sev high">High</span>Deploys with no manual gate</li>
+      </ul>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17M14 6l6 6-6 6"/></svg></div>
+
+    <div class="card step">
+      <div class="n">3</div>
+      <h3>You get the report</h3>
+      <p>An A to F grade, with ISO 27001, SOC 2 and NIST CSF control references.</p>
+      <div class="outs">
+        <div class="out"><b>Pipeline map</b><span>interactive HTML</span></div>
+        <div class="out"><b>PDF report</b><span>for clients</span></div>
+        <div class="out"><b>SARIF</b><span>code scanning</span></div>
+        <div class="out"><b>JSON</b><span>for your tooling</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <div class="lockup small"><svg viewBox="0 0 100 127" aria-hidden="true"><path d="M0 0H100V78.5L50 127L0 78.5Z" fill="#58a6ff"/><path d="M25 52H75" stroke="#0c1018" stroke-width="5.5"/><circle cx="25" cy="52" r="9.2" fill="#0c1018"/><circle cx="50" cy="52" r="9.2" fill="#0c1018"/><circle cx="75" cy="52" r="9.2" fill="#0c1018"/></svg><span class="wordmark">CIGuard</span></div>
+    <span class="note">Runs on your machine. Add <code>--offline</code> and a scan makes no network calls.</span>
+    <span class="url">pip install ciguard</span>
+  </div>
+</body>
+</html>

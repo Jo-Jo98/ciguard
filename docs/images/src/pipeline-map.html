@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CIGuard: the pipeline map</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { width: 1200px; height: 796px; }
+  header { position: absolute; left: 56px; top: 44px; right: 56px; }
+  header h2 { margin-top: 10px; }
+  .stage { position: absolute; left: 56px; top: 164px; width: 1088px; }
+  .stage .window img { width: 1088px; }
+  /* Small discs with a thin ring, placed in clear space beside what they
+     point at, so no callout covers screenshot text. */
+  .pin, .legend b {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--brand); color: #06101f; font-weight: 700; font-size: 15px;
+    display: grid; place-items: center;
+  }
+  .pin { position: absolute; box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.30), 0 4px 12px rgba(0, 0, 0, 0.6); }
+  .legend {
+    position: absolute; left: 56px; right: 56px; top: 664px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px;
+  }
+  .legend div { display: flex; gap: 11px; align-items: flex-start; font-size: 16px; line-height: 1.32; color: var(--fg-soft); }
+  .legend b { flex: none; margin-top: 1px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">The pipeline map</div>
+    <h2>One picture of the whole pipeline, <em>risks included.</em></h2>
+  </header>
+
+  <div class="stage">
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i><span>map.html (a single self-contained file, no server)</span></div>
+      <img src="shots/map.png" alt="">
+    </div>
+    <!-- Pin positions are in this 1088px-wide frame. The screenshot is
+         1700px wide, so 1 screenshot px = 0.64 frame px, and the frame's
+         title bar adds 38px on top. They are placed by hand: re-check them
+         if the demo pipeline or the report layout changes. -->
+    <div class="pin" style="left: 1008px; top: 86px;">1</div>
+    <div class="pin" style="left: 198px; top: 188px;">2</div>
+    <div class="pin" style="left: 712px; top: 236px;">3</div>
+    <div class="pin" style="left: 810px; top: 318px;">4</div>
+  </div>
+
+  <div class="legend">
+    <div><b>1</b><span>The grade, and the reason for it in plain words.</span></div>
+    <div><b>2</b><span>Stages left to right, in the order they run.</span></div>
+    <div><b>3</b><span>Each job carries its own findings. Pipeline-wide ones sit in the banner.</span></div>
+    <div><b>4</b><span>Production targets and manual gates are marked.</span></div>
+  </div>
+
+  <div class="footer-note">
+    <div class="lockup small"><svg viewBox="0 0 100 127" aria-hidden="true"><path d="M0 0H100V78.5L50 127L0 78.5Z" fill="#58a6ff"/><path d="M25 52H75" stroke="#0c1018" stroke-width="5.5"/><circle cx="25" cy="52" r="9.2" fill="#0c1018"/><circle cx="50" cy="52" r="9.2" fill="#0c1018"/><circle cx="75" cy="52" r="9.2" fill="#0c1018"/></svg><span class="wordmark">CIGuard</span></div>
+    <span class="note">Real output for a demo pipeline: <code>ciguard scan -f html-interactive</code>.</span>
+    <span class="url">pip install ciguard</span>
+  </div>
+</body>
+</html>

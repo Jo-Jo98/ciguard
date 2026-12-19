@@ -1,0 +1,65 @@
+# Demo pipeline for the README / landing images. Deliberately imperfect:
+# every weakness here is one ciguard reports. Not a real project.
+stages: [lint, test, build, deploy]
+
+variables:
+  REGISTRY: registry.example.com/shop
+  DB_PASSWORD: "S3cure-Pr0d-Passw0rd-2026"
+
+lint:
+  stage: lint
+  image: python:3.13-slim
+  script:
+    - pip install ruff
+    - ruff check src/
+
+unit-tests:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - pip install -r requirements.txt
+    - pytest tests/unit
+
+integration-tests:
+  stage: test
+  image: python:3.13-slim
+  services:
+    - postgres:17
+  script:
+    - pytest tests/integration
+
+dependency-scan:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - pip install pip-audit
+    - pip-audit -r requirements.txt
+
+build-image:
+  stage: build
+  image: docker:28
+  services:
+    - docker:28-dind
+  script:
+    - docker build -t $REGISTRY/api:$CI_COMMIT_SHA .
+    - docker push $REGISTRY/api:$CI_COMMIT_SHA
+
+deploy-staging:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - curl -fsSL https://get.example.com/deployer.sh | sh
+    - deployer --env staging
+  environment:
+    name: staging
+
+deploy-production:
+  stage: deploy
+  image: alpine:3.22
+  script:
+    - deployer --env production
+  environment:
+    name: production
+  when: manual
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"

@@ -7,21 +7,27 @@
 **Visualise + audit CI/CD pipeline security — auditor-grade reports from your terminal.**
 Read-only · self-hosted · never phones home.
 
+![CIGuard: your CI/CD pipeline, mapped and graded. ciguard reads GitLab CI, GitHub Actions and Jenkins files and produces a graded security map. The screenshot shows the interactive map for a four-stage GitLab pipeline, its grade of D (69 out of 100), and two deploy jobs with High and Medium findings.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/hero.png)
+
 ciguard ingests your pipeline configuration (GitHub Actions, GitLab CI, Jenkins) and produces an interactive HTML map showing every job, every dependency, and every security gate — plus a rule-driven finding set anchored to SLSA / NIST SSDF / OWASP CICD-SEC / CIS / PCI DSS standards. Single-file deliverable, suitable for a contractor handing audit results to a client or an internal security team running quarterly posture reviews.
 
 **Supported parsers:** GitLab CI, GitHub Actions, Jenkins (Declarative + node-Scripted + shared library)
-**Output formats:** interactive HTML map *(in development, Slice 14a)*, SARIF 2.1.0, PDF, JSON, HTML
+**Output formats:** interactive HTML map, SARIF 2.1.0, PDF, JSON, HTML
 **Integrations:** drop-in CI templates (GitHub Actions / GitLab CI / Jenkins), Model Context Protocol server for AI clients, GitHub App for live PR feedback
 
 > **New to ciguard?** [USAGE.md](USAGE.md) is a practical walkthrough — who benefits, five-minute integrations for GitLab CI / GitHub Actions / Docker, organisational policy patterns, and what the audit-grade reports actually contain.
 
-> **Note on the framing:** ciguard's product framing was repositioned 2026-04-30 from "static security auditor" (a scanner that publishes findings) to "self-hosted audit visualiser" (auditor-grade visual deliverables). The 44-rule scanner is now the *engine* under the visualiser; the visualiser deliverable lands in the v0.11.x slice. The product before that point still works as a scanner — and the engine, parsers, rules, baseline-delta, SCA enrichment, MCP server, and GitHub App framework all carry forward. Everything below this banner describes the engine's current capabilities; the visualiser-as-product framing is what's coming next.
+> **Note on the framing:** ciguard's product framing was repositioned 2026-04-30 from "static security auditor" (a scanner that publishes findings) to "self-hosted audit visualiser" (auditor-grade visual deliverables). The rule-based scanner is now the *engine* under the visualiser; the visualiser deliverable lands in the v0.11.x slice. The product before that point still works as a scanner — and the engine, parsers, rules, baseline-delta, SCA enrichment, MCP server, and GitHub App framework all carry forward. Everything below this banner describes the engine's current capabilities; the visualiser-as-product framing is what's coming next.
 
 ## Why
 
 CI/CD pipelines are increasingly the highest-value attack surface in software delivery. Common misconfigurations — hardcoded secrets, unpinned images, unprotected production deployments, privileged runners — are routinely exploited (SolarWinds, Codecov, 3CX). Existing SAST tools scan application code but miss pipeline-level risks. Manual review is slow and inconsistent.
 
 `ciguard` runs in seconds, produces actionable reports with compliance mapping, and is auditable enough for regulated environments.
+
+## How it works
+
+![How it works, in three steps. One: point ciguard at your pipeline file (.gitlab-ci.yml, .github/workflows/*.yml or Jenkinsfile); it needs no agent, account or CI server access. Two: it checks every job and rates each finding by how exploitable it is, for example hardcoded secrets and outside text run as code as Critical, and unpinned images, privileged containers and deploys with no manual gate as High. Three: you get an A to F grade with ISO 27001, SOC 2 and NIST CSF control references, as an interactive pipeline map, a PDF report, SARIF and JSON.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/how-it-works.png)
 
 ## Install
 
@@ -72,6 +78,16 @@ ANTHROPIC_API_KEY=sk-ant-... ciguard scan --input .gitlab-ci.yml --llm --output 
 
 Exit codes: `0` clean, `2` critical findings, `1` error.
 
+## What you get
+
+**The line an attacker could use.** A finding points at the exact step, says why it is exploitable, and gives the fix.
+
+![A GitHub Actions workflow that echoes the issue title inside a run step, next to the finding ciguard reports for it: Critical, GHA-PIPE-003, Script Injection via Untrusted Context, at greet, steps[0].run, with the fix of passing the title through an environment variable. One Critical finding caps the grade at D.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/what-it-catches.png)
+
+**The pipeline map.** One self-contained HTML file: every job in the order it runs, each finding on the job that has it, production targets and manual gates marked, and the grade with its reason.
+
+![Annotated screenshot of the ciguard pipeline map for a GitLab pipeline with lint, test, build and deploy stages. Four callouts mark the grade and its reason, the stage order, the findings on each job, and the production and manual-gate flags.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/pipeline-map.png)
+
 ## Features
 
 - **Three platforms** — GitLab CI (19 rules), GitHub Actions (15 rules covering supply-chain, IAM, runner, deploy-governance, plus the GHA event-model risks: script injection through attacker-controlled contexts, checkout of untrusted pull-request code in privileged workflows, `pull_request_target` and `workflow_run` triggers, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
@@ -85,7 +101,7 @@ Exit codes: `0` clean, `2` critical findings, `1` error.
 - **Web UI** — drag-and-drop upload, live results, downloadable reports
 - **REST API** — FastAPI with OpenAPI docs at `/api/docs`
 - **Risk scoring**: weighted A to F grade with per-category breakdown and severity ceilings (a Critical finding cannot grade above D)
-- **Compliance mapping** — ISO 27001, SOC 2, NIST CSF on every finding
+- **Compliance mapping**: ISO 27001, SOC 2 and NIST CSF control references on every finding. The identifiers follow ISO/IEC 27001:2013 Annex A and NIST CSF 1.1 numbering, not yet the 2022 and 2.0 editions
 
 ## Validated against real-world pipelines
 
@@ -133,6 +149,10 @@ Weighted score across 6 categories — each contributes a percentage of the over
 | Artifact Handling | 7.5% |
 
 **Grades:** A (90–100), B (80–89), C (70–79), D (60–69), F (<60).
+
+![The grade scale: F below 60, D from 60 to under 70, C from 70 to under 80, B from 80 to under 90, A at 90 and above. A worked example shows the demo pipeline scoring 74.5 on the weights alone and being reported as 69, grade D, because of one Critical finding. Ceilings: any High finding caps the grade at B, any Critical finding at D, and three or more Critical findings is always an F.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/grading.png)
+
+The grade is an aid for audits. It is not a certification, and it does not guarantee that a pipeline is secure.
 
 ### Severity ceilings
 
@@ -587,3 +607,5 @@ Issues and PRs welcome. Please run the full test suite and the fixture validator
 ## License
 
 Apache 2.0 — see [LICENSE](LICENSE).
+
+GitLab, GitHub and Jenkins are trademarks of their respective owners. ciguard is not affiliated with or endorsed by them.

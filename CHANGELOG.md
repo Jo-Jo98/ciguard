@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Documentation
 
 - README: severity definitions and ceilings, the zizmor section, the network-egress table, and rule counts (GitHub Actions 12 to 15, total 46 to 49).
+- **Explainer images** in `docs/images/` (hero, how it works, the pipeline map, one finding from vulnerable line to fix, the grading rules, and a social preview card), referenced from the README. They are built from HTML by `docs/images/build.sh`, which screenshots real ciguard output for a demo pipeline and fails if the finding shown in `what-it-catches.png` is no longer reported.
 - README no longer says Semgrep CE, OpenSSF Scorecard and GitLab native reports are integrated. The adapters in `ciguard.scanners` have had no caller since the initial commit; `--no-scanners` had nothing to disable until the zizmor integration.
 
 ### Security disclosures (post-release CVE allocation)
