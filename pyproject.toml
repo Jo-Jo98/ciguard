@@ -50,7 +50,11 @@ mcp = [
     # any MCP-compatible client (Claude Desktop, Claude Code, Cursor,
     # VS Code MCP extensions) can invoke. Optional extra so the base
     # `pip install ciguard` install stays lean for CI use.
-    "mcp>=1.0",
+    # Capped below 2: the 2.0 SDK renamed `Tool.inputSchema` and removed
+    # the `Server.list_tools()` / `call_tool()` decorators this server is
+    # built on, so `ciguard mcp` fails to start on it. Lift the cap when the
+    # server is ported.
+    "mcp>=1.0,<2",
 ]
 fuzz = [
     # Coverage-guided Python fuzzer. Used by tests/fuzz/fuzz_parsers.py and
@@ -82,6 +86,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 ciguard = [
+    "rule_catalog.json",
     "reporter/templates/*.html",
     "reporter/_assets/*.js",
     "web/templates/*.html",
@@ -94,6 +99,13 @@ python_files = ["test_*.py"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
+# Spelled out, not left to ruff's defaults. CI installs the latest ruff, and
+# a release that widens the default rule set would otherwise fail the lint
+# job with no change to this repository (ruff 0.17 did exactly that). This
+# is the rule set the code has always been checked against.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.ruff.lint.per-file-ignores]
 # Validation scripts insert src/ onto sys.path before importing the package,

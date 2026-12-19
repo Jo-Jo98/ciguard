@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional, Union
 
+from ..compliance import EDITIONS as COMPLIANCE_EDITIONS
+
 from pydantic import BaseModel, Field, computed_field
 
 
@@ -267,6 +269,12 @@ class RiskScore(BaseModel):
     deployment_governance: float
     supply_chain: float
     grade: str
+    # Severity ceiling (v0.12). `overall` is the weighted category score
+    # after the ceiling; `uncapped_overall` keeps the weighted score before
+    # it, and `cap_reason` says which ceiling applied. Both stay None when
+    # no ceiling lowered the score.
+    uncapped_overall: Optional[float] = None
+    cap_reason: Optional[str] = None
 
     @classmethod
     def grade_from_score(cls, score: float) -> str:
@@ -345,6 +353,15 @@ class Report(BaseModel):
     scanner_findings: List[Any] = Field(default_factory=list)  # List[ScannerFinding]
     delta: Optional[Delta] = None         # populated when --baseline supplied (v0.5+)
     scanner_version: str = ""             # ciguard version that produced this report (v0.5+)
+    # Analysis engines that contributed findings, e.g. ["ciguard 0.12.0",
+    # "zizmor 1.33.1"], and plain-language notes on any coverage that was
+    # not available for this scan (v0.12+). An audit report has to say
+    # what was and was not examined.
+    engines: List[str] = Field(default_factory=list)
+    coverage_notes: List[str] = Field(default_factory=list)
+    # Which edition of each framework the findings' control references
+    # belong to (v0.12+), so a reference is never read against the wrong one.
+    compliance_editions: Dict[str, str] = Field(default_factory=lambda: dict(COMPLIANCE_EDITIONS))
     suppressed: List[Finding] = Field(default_factory=list)  # findings hidden by .ciguardignore (v0.7+)
     ignore_warnings: List[str] = Field(default_factory=list) # expired-suppression notes (v0.7+)
     ignore_file_path: Optional[str] = None                   # source path of applied ignore file (v0.7+)

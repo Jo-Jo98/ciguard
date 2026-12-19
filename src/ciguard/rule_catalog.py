@@ -27,12 +27,23 @@ What this does NOT cover:
   that are listed by ID but with placeholder metadata (clearly marked).
 
 This catalog is built lazily on first access (cache property) and shared
-across the process. Cost is one fixture scan (~50ms) per process.
+across the process.
+
+Packaging (v0.12): the fixtures live under `tests/`, which is not part of
+the wheel. Up to v0.11.2 a `pip install ciguard` therefore had an empty
+catalog, and the MCP `list_rules` / `explain_rule` tools returned nothing.
+The harvest is now written to `rule_catalog.json` next to this module by
+`scripts/build_rule_catalog.py` and shipped as package data. `get_catalog()`
+loads that file; it harvests live only when the file is absent or when
+`CIGUARD_RULE_FIXTURES_DIR` points at a custom fixture set. A test compares
+the packaged file with a fresh harvest so the two cannot drift.
 """
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass, field
+import tempfile
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -83,6 +94,7 @@ class RuleSpec:
 
 
 _FIXTURES_DIR = Path(__file__).parent.parent.parent / "tests" / "fixtures"
+_PACKAGED_CATALOG = Path(__file__).parent / "rule_catalog.json"
 
 
 def _scan_fixture(path: Path, platform_label: str, *, enable_sca: bool = False) -> List[Finding]:
@@ -104,8 +116,15 @@ def _scan_fixture(path: Path, platform_label: str, *, enable_sca: bool = False) 
             target = GitLabCIParser().parse_file(path)
     except Exception:
         return []
-    engine = AnalysisEngine(enable_sca=enable_sca, sca_offline=True)
-    report = engine.analyse(target, pipeline_name=path.name)
+    # An empty, throwaway SCA cache keeps the harvest identical on every
+    # machine. With the user's real cache, which EOL rules fire would
+    # depend on what that machine happened to have looked up before.
+    with tempfile.TemporaryDirectory(prefix="ciguard-catalog-") as cache_dir:
+        engine = AnalysisEngine(
+            enable_sca=enable_sca, sca_offline=True,
+            sca_cache_dir=Path(cache_dir), external_engines=False,
+        )
+        report = engine.analyse(target, pipeline_name=path.name)
     return list(report.findings)
 
 
@@ -119,6 +138,7 @@ def _build_catalog(fixtures_dir: Path = _FIXTURES_DIR) -> Dict[str, RuleSpec]:
         (fixtures_dir / "bad_pipeline.yml",                              "gitlab-ci",      False),
         (fixtures_dir / "complex_pipeline.yml",                          "gitlab-ci",      False),
         (fixtures_dir / "github_actions" / "bad_actions.yml",            "github-actions", False),
+        (fixtures_dir / "github_actions" / "no_permissions.yml",         "github-actions", False),
         (fixtures_dir / "jenkins" / "bad_jenkinsfile.Jenkinsfile",       "jenkins",        False),
         (fixtures_dir / "jenkins" / "bad_node_scripted.Jenkinsfile",     "jenkins",        False),
         (fixtures_dir / "jenkins" / "shared_library_call.Jenkinsfile",   "jenkins",        False),
@@ -160,9 +180,28 @@ def get_catalog() -> Dict[str, RuleSpec]:
     global _CACHED_CATALOG
     if _CACHED_CATALOG is None:
         custom = os.environ.get("CIGUARD_RULE_FIXTURES_DIR")
-        fixtures_dir = Path(custom) if custom else _FIXTURES_DIR
-        _CACHED_CATALOG = _build_catalog(fixtures_dir)
+        if custom:
+            _CACHED_CATALOG = _build_catalog(Path(custom))
+        else:
+            _CACHED_CATALOG = load_packaged_catalog() or _build_catalog(_FIXTURES_DIR)
     return _CACHED_CATALOG
+
+
+def catalog_to_json(catalog: Dict[str, RuleSpec]) -> str:
+    """Stable JSON form of a catalog (sorted keys, trailing newline) so
+    the generated file diffs cleanly."""
+    payload = {rule_id: asdict(spec) for rule_id, spec in sorted(catalog.items())}
+    return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def load_packaged_catalog(path: Path = _PACKAGED_CATALOG) -> Optional[Dict[str, RuleSpec]]:
+    """The catalog shipped inside the package, or None when the file is
+    missing or unreadable (the caller then falls back to a live harvest)."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return {rule_id: RuleSpec(**fields) for rule_id, fields in raw.items()}
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def reset_catalog() -> None:
@@ -171,4 +210,7 @@ def reset_catalog() -> None:
     _CACHED_CATALOG = None
 
 
-__all__ = ["RuleSpec", "get_catalog", "reset_catalog"]
+__all__ = [
+    "RuleSpec", "catalog_to_json", "get_catalog", "load_packaged_catalog",
+    "reset_catalog",
+]

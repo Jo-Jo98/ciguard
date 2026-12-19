@@ -1,0 +1,1053 @@
+{
+  "ART-001": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.10"
+      ],
+      "nist": [
+        "ID.AM-08"
+      ],
+      "soc2": [
+        "CC6.5",
+        "A1.2"
+      ]
+    },
+    "description": "Job artifacts with no `expire_in` are kept indefinitely (up to the instance maximum, typically 30 days). This can accumulate sensitive build outputs, credentials baked into binaries, or test data that should not be retained long-term.",
+    "name": "Artifacts Without Expiry",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Add `expire_in: 1 week` (or appropriate retention period) to the artifacts block. Use `artifacts: reports:` for test results which GitLab manages separately.",
+    "rule_id": "ART-001",
+    "sample_evidence": "artifacts: {paths: ['**/*', '.'], expire_in: null}",
+    "sample_location": "build",
+    "severity": "Medium"
+  },
+  "ART-002": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.12"
+      ],
+      "nist": [
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.5"
+      ]
+    },
+    "description": "Artifact path `**/*` (captures entire workspace) captures far more than intended. This risks including temporary credentials, `.env` files, private keys, or other sensitive material in the artifact archive.",
+    "name": "Overly Broad Artifact Path",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Specify exact artifact paths: the `dist/`, `build/`, or specific output file paths your pipeline actually needs. Avoid wildcards that span the entire workspace.",
+    "rule_id": "ART-002",
+    "sample_evidence": "artifacts.paths: [**/*]",
+    "sample_location": "build",
+    "severity": "Low"
+  },
+  "ART-003": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC7.1"
+      ]
+    },
+    "description": "No pipeline job generates checksums, signatures, or provenance attestations for build artifacts. Without integrity validation, downstream consumers cannot verify that artifacts were produced by this pipeline and have not been tampered with.",
+    "name": "No Artifact Integrity Validation",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Add a post-build job that generates SHA256 checksums: `sha256sum dist/* > checksums.sha256` or use Cosign/Sigstore for keyless signing. Consider generating SLSA provenance attestations.",
+    "rule_id": "ART-003",
+    "sample_evidence": "No sha256sum, gpg, cosign, or sigstore usage found",
+    "sample_location": "global",
+    "severity": "Low"
+  },
+  "DEP-001": {
+    "category": "Deployment Governance",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Job `deploy_prod` deploys to a production environment automatically without a manual approval gate. Any passing pipeline will deploy to production — including pipelines triggered by force-pushed commits or compromised branches.",
+    "name": "Direct-to-Production Without Approval",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Add `when: manual` to require human approval before deploying to production. Configure GitLab Environment Protection rules (Settings > Environments) with required approvers. Consider a separate approval job in the pipeline.",
+    "rule_id": "DEP-001",
+    "sample_evidence": "environment: production, when: on_success",
+    "sample_location": "deploy_prod",
+    "severity": "High"
+  },
+  "DEP-003": {
+    "category": "Deployment Governance",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.2"
+      ]
+    },
+    "description": "Pipeline has production deployment jobs but none require manual approval. Automated production deploys mean any code that passes tests reaches production without human review — critical for regulated environments and change management compliance.",
+    "name": "No Manual Approval Gate for Production",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Add a manual approval step before any production deployment. Either set `when: manual` on the deploy job itself, or add a dedicated `approve-production` job that must be triggered manually and that the deploy job `needs:`.",
+    "rule_id": "DEP-003",
+    "sample_evidence": "Production jobs: ['deploy_prod'], none have when: manual",
+    "sample_location": "deploy_prod",
+    "severity": "High"
+  },
+  "GHA-DEP-001": {
+    "category": "Deployment Governance",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Job `deploy_prod` looks like a deployment but has no `environment:` block. GitHub's required-reviewer / wait-timer / deployment-branch protection rules attach to environments — without one, none of those gates apply.",
+    "name": "Deploy Job Without GitHub Environment",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Add an `environment:` block referencing a configured GitHub environment, e.g.:\n  environment:\n    name: production\n    url: https://app.example.com\nThen configure protection rules on that environment in repo settings.",
+    "rule_id": "GHA-DEP-001",
+    "sample_evidence": "job 'deploy_prod' has no environment",
+    "sample_location": "jobs.deploy_prod",
+    "severity": "High"
+  },
+  "GHA-IAM-001": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`AWS_ACCESS_KEY_ID` in `env:` at `env` looks like a hardcoded secret. Workflow YAML is committed to source control and visible in workflow run logs.",
+    "name": "Hardcoded Secret in env",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Remove the literal value. Store as an encrypted secret (`Settings > Secrets and variables > Actions`) and reference as `${{ secrets.AWS_ACCESS_KEY_ID }}`. Rotate the exposed credential immediately.",
+    "rule_id": "GHA-IAM-001",
+    "sample_evidence": "AWS_ACCESS_KEY_ID: <EXA****",
+    "sample_location": "env",
+    "severity": "Critical"
+  },
+  "GHA-IAM-004": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.3"
+      ],
+      "nist": [
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.3"
+      ]
+    },
+    "description": "Workflow declares `permissions: write-all`, granting every job and every step write access to all GITHUB_TOKEN scopes (contents, packages, deployments, security-events, etc.). A compromised dependency in any `uses:` would inherit this.",
+    "name": "Excessive Workflow Permissions",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Replace with a least-privilege mapping, e.g.:\n  permissions:\n    contents: read\nElevate per-job only where strictly required.",
+    "rule_id": "GHA-IAM-004",
+    "sample_evidence": "permissions: write-all",
+    "sample_location": "permissions",
+    "severity": "High"
+  },
+  "GHA-IAM-005": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.3"
+      ],
+      "nist": [
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.3"
+      ]
+    },
+    "description": "No `permissions:` block is declared at the workflow or any job level. The workflow runs with the repository's default GITHUB_TOKEN scope, which depends on org settings and is frequently more permissive than the workflow needs. Explicit declaration is reviewable in code review; the repository default is not.",
+    "name": "No Permissions Block Declared",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Declare an explicit least-privilege block at workflow level:\n  permissions:\n    contents: read\nElevate per-job only where strictly required.",
+    "rule_id": "GHA-IAM-005",
+    "sample_evidence": "no permissions: block at workflow or job level",
+    "sample_location": "permissions",
+    "severity": "High"
+  },
+  "GHA-IAM-006": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`actions/checkout` in job `build` runs in a `pull_request_target` workflow but does not set `persist-credentials: false`. The default behaviour writes the GITHUB_TOKEN into `.git/config`; any later step that executes PR-author-derived code (build scripts, lockfile installs, custom scripts) can read it.",
+    "name": "Token-Theft Risk in pull_request_target Workflow",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Add `with: { persist-credentials: false }` to the checkout step. If you need push access later, use a narrow PAT or GitHub App token explicitly, never the auto-injected GITHUB_TOKEN credential.",
+    "rule_id": "GHA-IAM-006",
+    "sample_evidence": "uses: actions/checkout@v4 (persist-credentials not false)",
+    "sample_location": "jobs.build.steps[0]",
+    "severity": "High"
+  },
+  "GHA-PIPE-001": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.32"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Job `test` runs in container `node:latest` which is not pinned to an immutable digest. The runtime environment can change silently between runs.",
+    "name": "Unpinned Container Image",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Pin to a digest: `container: ghcr.io/org/image@sha256:<digest>`. Bare or `:latest` tags allow upstream changes to alter the build.",
+    "rule_id": "GHA-PIPE-001",
+    "sample_evidence": "container: node:latest",
+    "sample_location": "test",
+    "severity": "High"
+  },
+  "GHA-PIPE-002": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Workflow triggers on `pull_request_target`, which runs in the context of the base repository with full write access to secrets and GITHUB_TOKEN. If the workflow checks out the PR head or executes any code derived from the PR, an attacker who opens a fork PR can gain RCE on the runner with the base repo's credentials. No per-job `if:` guards detected.",
+    "name": "Unsafe pull_request_target Event",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Strongly prefer `pull_request` (which runs in the PR's fork context with read-only token). If `pull_request_target` is essential, gate every job with an explicit `if:` that confirms the PR is from a trusted source, never check out the PR head, and treat any PR-derived input as untrusted. See GitHub's 'Keeping your GitHub Actions secure' guidance.",
+    "rule_id": "GHA-PIPE-002",
+    "sample_evidence": "on: contains pull_request_target",
+    "sample_location": "on.pull_request_target",
+    "severity": "High"
+  },
+  "GHA-PIPE-003": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.28",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.PS-06",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC8.1"
+      ]
+    },
+    "description": "Step 2 of job `build` expands `github.event.pull_request.title` directly into `run`. The value is substituted into the script text before it is parsed, so whoever controls it controls the script. This workflow runs on `pull_request_target`, where the payload is written by an outsider and the job holds the repository's token and secrets: injection here is remote code execution with those credentials.",
+    "name": "Script Injection via Untrusted Context",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Pass the value through an environment variable and quote it, so the runner hands it over as data:\n  env:\n    VALUE: ${{ github.event.pull_request.title }}\n  run: echo \"$VALUE\"\nIn `actions/github-script`, read it from `process.env.VALUE` or the `context` object instead of interpolating it into `script:`.",
+    "rule_id": "GHA-PIPE-003",
+    "sample_evidence": "${{ github.event.pull_request.title }} in run",
+    "sample_location": "jobs.build.steps[2].run",
+    "severity": "Critical"
+  },
+  "GHA-PIPE-004": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Step 0 of job `deploy_prod` fetches the pull request's own code inside a `pull_request_target` workflow. That trigger runs with the base repository's token and secrets. Every later step that builds, installs or tests the checked-out tree executes contributor-controlled code with those credentials.",
+    "name": "Untrusted Code Checkout in Privileged Workflow",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Split the work in two. Build and test the PR in a `pull_request` workflow (read-only token, no secrets), then do the privileged part (comment, label, publish) in a separate workflow that never checks out or runs the PR's code. If the privileged workflow must read PR files, check them out into a separate directory and treat them as data.",
+    "rule_id": "GHA-PIPE-004",
+    "sample_evidence": "uses: actions/checkout@v4, ref: ${{ github.event.pull_request.head.sha }}",
+    "sample_location": "jobs.deploy_prod.steps[0]",
+    "severity": "Critical"
+  },
+  "GHA-PIPE-005": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Workflow triggers on `workflow_run`, which runs in the base repository with a write token and secrets once another workflow completes. If that upstream workflow accepts fork pull requests, its outputs are attacker-controlled input here. No artifact download from the triggering run was detected.",
+    "name": "Privileged workflow_run Trigger",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Confirm the upstream workflow cannot be started from a fork, or gate every job on `github.event.workflow_run.event != 'pull_request'` (or on `head_repository.full_name == github.repository`). Treat downloaded artifacts as data: extract to a scratch directory, validate the fields you read, and never run files from them. Grant the job only the permissions it needs.",
+    "rule_id": "GHA-PIPE-005",
+    "sample_evidence": "on: contains workflow_run",
+    "sample_location": "on.workflow_run",
+    "severity": "High"
+  },
+  "GHA-RUN-002": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.IR-01"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC7.1"
+      ]
+    },
+    "description": "Service `docker` in job `test` runs privileged (either via `--privileged` option or docker-in-docker). Privileged containers can escape the runner sandbox.",
+    "name": "Privileged Service Container",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Avoid docker-in-docker. Use the host Docker daemon via `/var/run/docker.sock` mount with appropriate scoping, Buildah / Kaniko / Skopeo for rootless image builds, or BuildKit's daemonless mode.",
+    "rule_id": "GHA-RUN-002",
+    "sample_evidence": "image: docker:dind, options: --privileged",
+    "sample_location": "jobs.test.services.docker",
+    "severity": "High"
+  },
+  "GHA-RUN-003": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.31"
+      ],
+      "nist": [
+        "PR.IR-01",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC7.1"
+      ]
+    },
+    "description": "Job `smoke-on-self-hosted` targets `runs-on: self-hosted` with no narrowing labels. Any repository workflow — including PRs from forks — can be scheduled onto your shared runner pool, enabling cross-job data theft and persistence on the runner.",
+    "name": "Self-Hosted Runner Without Narrowing Labels",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Add a narrowing label that restricts the runner pool to a specific tier, e.g. `[self-hosted, prod-build, isolated]`. Disable workflow-from-fork-PR runs on self-hosted runners in repo Settings > Actions > General.",
+    "rule_id": "GHA-RUN-003",
+    "sample_evidence": "runs-on: ['self-hosted']",
+    "sample_location": "jobs.smoke-on-self-hosted.runs-on",
+    "severity": "Medium"
+  },
+  "GHA-SC-001": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.PS-06",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC8.1"
+      ]
+    },
+    "description": "Job `build` contains a `curl pipe to shell` pattern: fetching remote content and executing it without verification is a known supply-chain attack vector.",
+    "name": "Dangerous Shell Pattern",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Pin the source to a specific commit SHA, verify a checksum before execution, or move the install logic into a trusted action that pins its own dependencies.",
+    "rule_id": "GHA-SC-001",
+    "sample_evidence": "curl -fsSL https://example.com/install.sh | bash",
+    "sample_location": "build",
+    "severity": "High"
+  },
+  "GHA-SC-002": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "GV.SC-05",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC6.1"
+      ]
+    },
+    "description": "`actions/checkout@v4` resolves at run-time to whatever the upstream points `v4` at. Tag and branch refs are mutable — a compromised upstream maintainer can swap the implementation between scans.",
+    "name": "Unpinned Action Reference",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Replace the tag with the full 40-character commit SHA of the version you have reviewed:\n  uses: actions/checkout@<sha>  # v4\nDependabot can keep these SHAs current automatically.",
+    "rule_id": "GHA-SC-002",
+    "sample_evidence": "uses: actions/checkout@v4",
+    "sample_location": "jobs.build.steps[0].uses",
+    "severity": "High"
+  },
+  "GHA-SC-003": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.19"
+      ],
+      "nist": [
+        "GV.SC-05",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Job `call-shared` calls reusable workflow `example-org/shared-workflows/.github/workflows/release.yml@main` with `secrets: inherit` — every secret in this repository is forwarded to the callee. The ref `main` is mutable, so an upstream compromise can replace the callee's implementation between runs and exfiltrate every secret.",
+    "name": "secrets: inherit on Unpinned Reusable Workflow",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Either pin the `uses:` ref to a 40-character commit SHA, or stop using `secrets: inherit` and forward only the specific secrets the callee actually needs (`secrets:\\n  TOKEN: ${{ secrets.NPM_TOKEN }}`).",
+    "rule_id": "GHA-SC-003",
+    "sample_evidence": "uses: example-org/shared-workflows/.github/workflows/release.yml@main, secrets: inherit",
+    "sample_location": "jobs.call-shared",
+    "severity": "High"
+  },
+  "IAM-001": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "Variable `DB_PASSWORD` appears to contain a hardcoded secret value. Secrets in YAML files are exposed in version control history, pipeline logs, and to any user with repository read access.",
+    "name": "Hardcoded Secret in Variable",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Remove `DB_PASSWORD` from the YAML file. Store it as a masked, protected CI/CD variable in GitLab (Settings > CI/CD > Variables) and reference it as `$DB_PASSWORD`. Rotate the exposed secret immediately.",
+    "rule_id": "IAM-001",
+    "sample_evidence": "DB_PASSWORD: s3cr****",
+    "sample_location": "global.variables",
+    "severity": "Critical"
+  },
+  "IAM-002": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.3"
+      ],
+      "nist": [
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC6.2",
+        "CC6.3"
+      ]
+    },
+    "description": "`$CI_JOB_TOKEN` is being passed to an external tool. If the runner is compromised, the token can be exfiltrated and used to authenticate to your GitLab instance with job-level permissions.",
+    "name": "Unrestricted CI_JOB_TOKEN Usage",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Review whether `$CI_JOB_TOKEN` scope is minimal for this operation. Enable the CI_JOB_TOKEN allowlist (Settings > CI/CD > Token Access) to restrict which projects can use the token. Consider scoped deploy tokens for specific operations.",
+    "rule_id": "IAM-002",
+    "sample_evidence": "{'curl -H \"Authorization': 'Bearer $CI_JOB_TOKEN\" https://external-api.com/deploy'}",
+    "sample_location": "deploy_prod",
+    "severity": "Medium"
+  },
+  "IAM-003": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "Variable `DB_PASSWORD` has a name suggesting sensitive content but is defined in the YAML rather than as a masked GitLab CI variable. Values in YAML are visible in repository history and pipeline configuration.",
+    "name": "Sensitive Variable May Not Be Masked",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Move this variable to GitLab CI/CD Settings > Variables with 'Masked' and 'Protected' flags enabled. This prevents the value appearing in job logs.",
+    "rule_id": "IAM-003",
+    "sample_evidence": "Variable name: DB_PASSWORD",
+    "sample_location": "global.variables",
+    "severity": "Medium"
+  },
+  "JKN-IAM-001": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`environment` binding `API_TOKEN` at `pipeline.environment` is set to a literal value that pattern-matches a secret. Anyone with read access to the repo can see it.",
+    "name": "Hardcoded Secret in Environment Block",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Replace the literal with a Jenkins Credentials reference: `API_TOKEN = credentials('<credential-id>')`. Store the actual value in Manage Jenkins → Credentials, scoped to the smallest folder/job that needs it.",
+    "rule_id": "JKN-IAM-001",
+    "sample_evidence": "API_TOKEN = '<redacted, 29 chars>'",
+    "sample_location": "pipeline.environment",
+    "severity": "Critical"
+  },
+  "JKN-LIB-001": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.27",
+        "A.8.19"
+      ],
+      "nist": [
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "This Jenkinsfile delegates entirely to the shared-library call `buildPlugin(...)`. The pipeline body lives in the library's `vars/buildPlugin.groovy`, which ciguard cannot see from this file alone. A clean ciguard report on this file does NOT mean the build is safe — only that there are no findings in the call site itself.",
+    "name": "Shared-Library Delegation",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Locate the shared library that defines `vars/buildPlugin.groovy` (usually configured under Manage Jenkins → Configure System → Global Pipeline Libraries) and run ciguard against the library's own Jenkinsfile / Groovy sources. Pin the library version in this file via `@Library('lib@<sha>') _` so the exact code that runs is reproducible.",
+    "rule_id": "JKN-LIB-001",
+    "sample_evidence": "buildPlugin(useContainerAgent: true,             forkCount: '0.5C',             timeout: 360,             configurations: [ …)",
+    "sample_location": "<top-level>",
+    "severity": "Info"
+  },
+  "JKN-PIPE-001": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.32"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Agent at `stage[Build].agent` runs in container `maven:latest` which is not pinned to an immutable digest. The base image can be replaced upstream without changing the Jenkinsfile.",
+    "name": "Unpinned Container Agent Image",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Pin to a digest: `image 'ghcr.io/org/image@sha256:<digest>'`. Bare or `:latest` tags allow upstream changes to alter the build.",
+    "rule_id": "JKN-PIPE-001",
+    "sample_evidence": "agent docker image: maven:latest",
+    "sample_location": "stage[Build].agent",
+    "severity": "High"
+  },
+  "JKN-RUN-001": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.31"
+      ],
+      "nist": [
+        "PR.IR-01",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "The pipeline declares `agent any`, so any executor available to the controller can run this build. Builds for sensitive projects should pin to a labelled agent or run inside a container so they cannot land on shared general-purpose nodes.",
+    "name": "Unconstrained Top-Level Agent",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Replace `agent any` with one of:\n  - `agent { label 'build-trusted' }` to pin to a specific node;\n  - `agent { docker { image 'org/builder@sha256:…' } }` to run in a pinned container;\n  - `agent { kubernetes { … } }` for a per-build pod.",
+    "rule_id": "JKN-RUN-001",
+    "sample_evidence": "agent any",
+    "sample_location": "pipeline.agent",
+    "severity": "Medium"
+  },
+  "JKN-RUN-002": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.IR-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Docker agent at `stage[Build].agent` is configured with `--privileged` — agent runs with --privileged. A compromised build can escape the container sandbox and reach the host and any other tenant on the same Jenkins controller.",
+    "name": "Privileged Docker Agent",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Drop `--privileged` and the host mounts; if you need specific kernel features, request only the named capabilities via `--cap-add=<NAME>`. For nested docker builds, switch to a rootless builder (buildah, kaniko, img) instead of mounting `/var/run/docker.sock`.",
+    "rule_id": "JKN-RUN-002",
+    "sample_evidence": "args '-v /var/run/docker.sock:/var/run/docker.sock --privileged'",
+    "sample_location": "stage[Build].agent",
+    "severity": "High"
+  },
+  "JKN-SC-001": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.PS-06",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "A `sh` step in stage `Build` contains a curl pipe to shell pattern. Piping a remote download into a shell interpreter inside a build means the next host change downstream of the URL becomes a code execution path on your build agent.",
+    "name": "Dangerous Shell Pattern",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Pin the script to a specific revision and verify a SHA-256 before executing, e.g. `curl -sSfL --output installer.sh https://… && echo '<sha256>  installer.sh' | sha256sum -c && bash installer.sh`. Better still, install via the agent's package manager from a vetted repository.",
+    "rule_id": "JKN-SC-001",
+    "sample_evidence": "curl -sSL https://get.example.com/install.sh | bash",
+    "sample_location": "stage[Build].steps:1",
+    "severity": "High"
+  },
+  "JKN-SC-002": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.27",
+        "A.8.19"
+      ],
+      "nist": [
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Stage `Build` contains a `script { … }` block, which executes arbitrary Groovy inside an otherwise-Declarative pipeline. Declarative's restricted surface no longer applies inside the block — review what it does and whether the same outcome can be achieved with Declarative directives.",
+    "name": "Dynamic Groovy script Block",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Where possible, replace the `script {}` body with native Declarative directives (`environment`, `when`, `post`, `parameters`, `stages`). When dynamic Groovy is genuinely required, move the logic to a reviewed Shared Library so the surface is auditable in one place.",
+    "rule_id": "JKN-SC-002",
+    "sample_evidence": "script { def manifest = readJSON file: 'manifest.json' … }",
+    "sample_location": "stage[Build].steps.script",
+    "severity": "Info"
+  },
+  "PIPE-001": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.32"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Docker images without a pinned digest or specific version tag can be silently replaced by a malicious actor with registry write access, enabling supply chain compromise.",
+    "name": "Unpinned Docker Image",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Pin the image to a specific digest: `node@sha256:<digest>` or at minimum a fixed version tag (e.g. `node:20.11.0-alpine`).",
+    "rule_id": "PIPE-001",
+    "sample_evidence": "image: node:latest",
+    "sample_location": "global",
+    "severity": "High"
+  },
+  "PIPE-002": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "GV.SC-05",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Including pipeline configuration from a remote URL without hash verification allows a compromised remote host to inject arbitrary CI commands into your pipeline.",
+    "name": "Unsafe Remote Include",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Replace remote includes with local copies committed to your repository, or use `include: project:` with a pinned `ref:` pointing to a specific commit SHA. If remote is unavoidable, implement a separate verification job using checksum comparison.",
+    "rule_id": "PIPE-002",
+    "sample_evidence": "include: remote: https://raw.githubusercontent.com/acme/shared-ci/main/.gitlab-ci-common.yml",
+    "sample_location": "global.include",
+    "severity": "High"
+  },
+  "PIPE-003": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.PS-06",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Detected curl pipe to shell — this pattern executes remotely-fetched code without integrity verification, enabling arbitrary code execution if the remote resource is compromised.",
+    "name": "Dangerous Shell Pattern",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Download the script first, verify its checksum against a known-good value, then execute it. Example:\n  curl -o install.sh https://example.com/install.sh\n  echo 'abc123  install.sh' | sha256sum -c\n  bash install.sh",
+    "rule_id": "PIPE-003",
+    "sample_evidence": "curl https://get.sometools.io/install.sh | bash",
+    "sample_location": "build",
+    "severity": "High"
+  },
+  "RUN-002": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.IR-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "This job uses `docker:dind` (Docker-in-Docker), which typically requires the runner to be configured with `privileged = true`. A privileged container can escape to the host, compromising all other workloads on the runner.",
+    "name": "Privileged Docker-in-Docker",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Replace docker:dind with Kaniko, Buildah, or Podman for rootless container builds. If docker:dind is unavoidable, ensure the runner is on a dedicated node with no other workloads and the runner `privileged` flag is narrowly scoped.",
+    "rule_id": "RUN-002",
+    "sample_evidence": "services: ['docker:dind']",
+    "sample_location": "build",
+    "severity": "High"
+  },
+  "RUN-003": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.31"
+      ],
+      "nist": [
+        "PR.IR-01",
+        "PR.PS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "Tag `shared` explicitly targets shared runners. Shared runners process jobs from multiple organisations, making them higher-risk for sensitive workloads.",
+    "name": "Explicit Shared Runner Tag",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Use dedicated runners for jobs that handle secrets, deploy to production, or process sensitive data.",
+    "rule_id": "RUN-003",
+    "sample_evidence": "tags: ['shared']",
+    "sample_location": "build",
+    "severity": "Medium"
+  },
+  "SC-001": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.PS-06",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC7.1"
+      ]
+    },
+    "description": "Pipeline downloads and executes external scripts without integrity verification. A supply chain attacker who compromises the hosting server can replace the script and execute arbitrary code in your pipeline.",
+    "name": "External Script Execution",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Pin the external script by committing it to your repository. If you must download it, verify its SHA256 checksum before execution. For package managers, use a private registry proxy with curated packages.",
+    "rule_id": "SC-001",
+    "sample_evidence": "curl https://get.sometools.io/install.sh | bash",
+    "sample_location": "build",
+    "severity": "High"
+  },
+  "SC-002": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.27"
+      ],
+      "nist": [
+        "GV.SC-05",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC6.1"
+      ]
+    },
+    "description": "Include from project `platform/terraform-modules` uses ref `main` (a branch name) rather than a commit SHA. If that branch is compromised or force-pushed, the included pipeline configuration changes silently.",
+    "name": "Project Include Not Pinned to Commit SHA",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Change `ref:` to the full 40-character commit SHA of the version you have reviewed. Update it deliberately when you want to consume new changes.",
+    "rule_id": "SC-002",
+    "sample_evidence": "include: project: platform/terraform-modules, ref: main",
+    "sample_location": "global.include",
+    "severity": "High"
+  },
+  "SC-003": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.8",
+        "A.8.27"
+      ],
+      "nist": [
+        "GV.SC-07",
+        "ID.RA-01"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC7.1"
+      ]
+    },
+    "description": "Pipeline has no dependency scanning stage. Vulnerable or malicious third-party packages in your dependency tree are the most common supply chain attack vector. Without scanning, known CVEs go undetected until exploitation.",
+    "name": "No Dependency Scanning",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Add a dependency scanning stage. Options:\n- GitLab built-in: include the SAST/Dependency-Scanning template\n- Trivy: `trivy fs --security-checks vuln .`\n- Snyk: `snyk test`\n- npm audit / pip-audit / bundler-audit",
+    "rule_id": "SC-003",
+    "sample_evidence": "No dependency scanning tool detected in pipeline",
+    "sample_location": "global",
+    "severity": "Medium"
+  },
+  "SCA-PIN-002": {
+    "category": "Supply Chain",
+    "compliance": {
+      "iso_27001": [
+        "A.8.19",
+        "A.8.32"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.8",
+        "CC8.1"
+      ]
+    },
+    "description": "Image `docker:latest` uses a mutable tag — the publisher can re-point `latest` to different content at any time. This is the supply-chain attack surface named by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited in the March 2025 tj-actions/changed-files incident.",
+    "name": "Image Uses Mutable Tag",
+    "platforms": [
+      "cross-platform"
+    ],
+    "remediation": "Pin `docker` to a specific version, ideally with a digest. Resolve the current digest with `docker pull docker:<version> && docker inspect docker:<version> --format '{{.Id}}'`, then update the pipeline to `image: docker:<version>@sha256:<digest>`. Automate digest updates with Renovate or Dependabot's docker ecosystem so you stay current without re-introducing a mutable reference.",
+    "rule_id": "SCA-PIN-002",
+    "sample_evidence": "image: docker:latest",
+    "sample_location": "job[build].image",
+    "severity": "High"
+  }
+}

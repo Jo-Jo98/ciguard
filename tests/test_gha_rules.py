@@ -170,7 +170,7 @@ class TestEngineDispatch:
             )
 
     def test_gha_rules_registry_count(self):
-        assert len(GHA_RULES) == 12
+        assert len(GHA_RULES) == 15
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +192,11 @@ class TestNoPermissionsFixture:
         ids = {f.rule_id for f in self.report.findings}
         assert ids == {"GHA-IAM-005"}, f"Unexpected findings: {ids}"
 
-    def test_grade_still_a(self):
-        # Single High finding doesn't drop to D
-        assert self.report.risk_score.grade == "A"
+    def test_single_high_caps_grade_at_b(self):
+        # One High finding costs few weighted points, but the severity
+        # ceiling stops the pipeline from grading A.
+        score = self.report.risk_score
+        assert score.grade == "B"
+        assert score.overall == 89.0
+        assert score.uncapped_overall is not None and score.uncapped_overall >= 90
+        assert "High" in score.cap_reason

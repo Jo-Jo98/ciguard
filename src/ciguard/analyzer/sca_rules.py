@@ -60,6 +60,7 @@ from datetime import datetime, timezone
 from typing import Callable, List, Optional, Union
 
 from ..models.jenkinsfile import Jenkinsfile
+from .. import compliance as controls
 from ..models.pipeline import (
     Category,
     ComplianceMapping,
@@ -86,15 +87,15 @@ SCARuleFunc = Callable[[SCATarget, EndOfLifeClient, OSVClient], List[Finding]]
 # Standard compliance mapping for EOL findings — maps to "use of unsupported
 # / vulnerable components" controls across all three frameworks.
 _EOL_COMPLIANCE = ComplianceMapping(
-    iso_27001=["A.12.6.1", "A.14.2.7"],
+    iso_27001=list(controls.VULNERABLE_COMPONENT.iso),
     soc2=["CC7.1", "CC8.1"],
-    nist=["ID.RA-1", "PR.IP-12"],
+    nist=list(controls.VULNERABLE_COMPONENT.nist),
 )
 
 _PIN_COMPLIANCE = ComplianceMapping(
-    iso_27001=["A.12.5.1", "A.14.2.2"],
+    iso_27001=list(controls.UNPINNED_IMAGE.iso),
     soc2=["CC8.1"],
-    nist=["PR.IP-1"],
+    nist=list(controls.UNPINNED_IMAGE.nist),
 )
 
 # Cutoff (days past EOL) for Critical-vs-High split.
@@ -112,7 +113,7 @@ def _eol_severity_and_label(days_until_eol: int) -> tuple[Severity, str, str]:
     fragment. Negative days = past EOL; positive = approaching.
 
     Graduated tiers (v0.6.1):
-        days < -90       → CRITICAL  (long past EOL)
+        days < -90       → HIGH      (long past EOL)
         -90 ≤ days < 0   → HIGH      (recently past EOL)
         0 ≤ days ≤ 90    → HIGH      (imminent, within a quarter)
         91 ≤ days ≤ 180  → MEDIUM    (within ~6 months)
@@ -120,7 +121,9 @@ def _eol_severity_and_label(days_until_eol: int) -> tuple[Severity, str, str]:
         days > 365       → INFO      (caller should treat as out-of-scope)
     """
     if days_until_eol < -_CRITICAL_DAYS_PAST_EOL:
-        return Severity.CRITICAL, "long past EOL", f"{abs(days_until_eol)} days past EOL"
+        # High, not Critical (v0.12 calibration): an unpatched base image
+        # is a missing control, not something exploitable as written.
+        return Severity.HIGH, "long past EOL", f"{abs(days_until_eol)} days past EOL"
     if days_until_eol < 0:
         return Severity.HIGH, "recently past EOL", f"{abs(days_until_eol)} days past EOL"
     if days_until_eol <= _HIGH_RUNWAY_DAYS:
@@ -319,9 +322,9 @@ def rule_sca_pin_001(
 # stay in lockstep — same word means the same thing in both places.
 
 _PIN_002_COMPLIANCE = ComplianceMapping(
-    iso_27001=["A.12.5.1", "A.14.2.2", "A.14.2.4"],
+    iso_27001=list(controls.UNPINNED_IMAGE.iso),
     soc2=["CC6.8", "CC8.1"],
-    nist=["PR.IP-1", "PR.DS-6"],
+    nist=list(controls.UNPINNED_IMAGE.nist),
 )
 
 
@@ -429,9 +432,9 @@ _HELM_MUTABLE_VERSIONS = frozenset({
 })
 
 _PIN_004_COMPLIANCE = ComplianceMapping(
-    iso_27001=["A.12.5.1", "A.14.2.2"],
+    iso_27001=list(controls.UNPINNED_IMAGE.iso),
     soc2=["CC6.8", "CC8.1"],
-    nist=["PR.IP-1", "PR.DS-6"],
+    nist=list(controls.UNPINNED_IMAGE.nist),
 )
 
 
@@ -640,9 +643,9 @@ def rule_sca_eos_001(
 # ---------------------------------------------------------------------------
 
 _CVE_COMPLIANCE = ComplianceMapping(
-    iso_27001=["A.12.6.1"],
+    iso_27001=list(controls.VULNERABLE_COMPONENT.iso),
     soc2=["CC7.1"],
-    nist=["ID.RA-1", "DE.CM-8"],
+    nist=list(controls.VULNERABLE_COMPONENT.nist),
 )
 
 

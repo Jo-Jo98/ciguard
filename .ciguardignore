@@ -1,0 +1,14 @@
+# Accepted findings for ciguard's own pipelines. Each entry needs a written
+# reason. A suppressed finding still appears in every report, marked as
+# suppressed, so the decision stays visible.
+
+- rule_id: GHA-PIPE-005
+  location: on.workflow_run
+  reason: >-
+    Applies to .github/workflows/code-scanning-gate.yml, the only workflow in
+    this repository that triggers on workflow_run. It is a read-only gate:
+    its permissions are contents read and security-events read, it checks
+    out no code, downloads no artifacts, and reads nothing from the
+    workflow_run payload. This entry is not scoped to one file, so review it
+    if any other workflow here adds the trigger.
+  expires: 2027-12-31

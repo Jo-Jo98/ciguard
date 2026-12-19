@@ -106,13 +106,23 @@ class GitLabCIParser:
             job = self._parse_job(key, value)
             pipeline.jobs.append(job)
 
-        # If no stages were declared, derive from jobs
+        # If no stages were declared, derive from jobs. GitLab then runs
+        # its default stage list (.pre, build, test, deploy, .post) in that
+        # order, whatever order the jobs appear in the file, so the derived
+        # list follows it. A stage outside the defaults is invalid without
+        # a `stages:` block; it is kept, ahead of `.post`, so the job is
+        # still modelled.
         if not pipeline.stages:
-            seen: list[str] = []
+            seen: List[str] = []
             for job in pipeline.jobs:
                 if job.stage and job.stage not in seen:
                     seen.append(job.stage)
-            pipeline.stages = seen or ["test"]
+            defaults = [".pre", "build", "test", "deploy", ".post"]
+            ordered = [s for s in defaults[:-1] if s in seen]
+            ordered += [s for s in seen if s not in defaults]
+            if ".post" in seen:
+                ordered.append(".post")
+            pipeline.stages = ordered or ["test"]
 
         return pipeline
 

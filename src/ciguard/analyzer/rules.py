@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from typing import Callable, List, Optional
 
+from .. import compliance as controls
 from ..models.pipeline import (
     Category,
     ComplianceMapping,
@@ -111,9 +112,9 @@ def rule_pipe_001(pipeline: Pipeline) -> List[Finding]:
     """PIPE-001: Unpinned Docker images."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.8.9", "A.12.5.1"],
+        iso_27001=list(controls.UNPINNED_IMAGE.iso),
         soc2=["CC6.1", "CC7.1"],
-        nist=["PR.IP-2", "PR.DS-6"],
+        nist=list(controls.UNPINNED_IMAGE.nist),
     )
 
     def check(image: Optional[str], location: str) -> None:
@@ -152,9 +153,9 @@ def rule_pipe_002(pipeline: Pipeline) -> List[Finding]:
     """PIPE-002: Unsafe remote includes without hash pinning."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.12.6.1"],
+        iso_27001=list(controls.THIRD_PARTY_CODE.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.IP-2", "ID.SC-3"],
+        nist=list(controls.THIRD_PARTY_CODE.nist),
     )
 
     for inc in pipeline.includes:
@@ -193,9 +194,9 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
     """PIPE-003: Dangerous shell patterns."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.6.1", "A.14.2.5"],
+        iso_27001=list(controls.FETCH_AND_EXECUTE.iso),
         soc2=["CC6.1", "CC7.1"],
-        nist=["PR.IP-2", "DE.CM-7"],
+        nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
     for job in pipeline.jobs:
@@ -212,7 +213,7 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
                             "enabling arbitrary code execution if the remote resource "
                             "is compromised."
                         ),
-                        severity=Severity.CRITICAL,
+                        severity=Severity.HIGH,
                         category=Category.PIPELINE_INTEGRITY,
                         location=job.name,
                         evidence=line.strip()[:200],
@@ -233,9 +234,9 @@ def rule_pipe_004(pipeline: Pipeline) -> List[Finding]:
     """PIPE-004: Unprotected deploy jobs (deploy with no environment block)."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.2", "A.14.2.2"],
+        iso_27001=list(controls.DEPLOY_GOVERNANCE.iso),
         soc2=["CC8.1", "CC6.1"],
-        nist=["PR.IP-3", "DE.CM-3"],
+        nist=list(controls.DEPLOY_GOVERNANCE.nist),
     )
 
     for job in pipeline.jobs:
@@ -258,7 +259,7 @@ def rule_pipe_004(pipeline: Pipeline) -> List[Finding]:
                     "environment. Without it, any pipeline run can deploy "
                     "unchecked."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.PIPELINE_INTEGRITY,
                 location=job.name,
                 evidence=f"Job '{job.name}' deploys without an environment block",
@@ -281,9 +282,9 @@ def rule_iam_001(pipeline: Pipeline) -> List[Finding]:
     """IAM-001: Hardcoded secrets in variables."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.3", "A.10.1.1"],
+        iso_27001=list(controls.SECRET.iso),
         soc2=["CC6.1", "CC6.7"],
-        nist=["PR.AC-1", "PR.DS-5"],
+        nist=list(controls.SECRET.nist),
     )
 
     def check_vars(variables: dict, location: str) -> None:
@@ -327,9 +328,9 @@ def rule_iam_002(pipeline: Pipeline) -> List[Finding]:
     """IAM-002: Unrestricted CI_JOB_TOKEN usage."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.2.3", "A.9.4.2"],
+        iso_27001=list(controls.PERMISSIONS.iso),
         soc2=["CC6.2", "CC6.3"],
-        nist=["PR.AC-4", "PR.AC-6"],
+        nist=list(controls.PERMISSIONS.nist),
     )
 
     token_pattern = re.compile(r"\$CI_JOB_TOKEN", re.I)
@@ -370,9 +371,9 @@ def rule_iam_003(pipeline: Pipeline) -> List[Finding]:
     """IAM-003: Sensitive variables not marked as masked/protected."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.3", "A.10.1.1"],
+        iso_27001=list(controls.SECRET.iso),
         soc2=["CC6.1", "CC6.7"],
-        nist=["PR.DS-5", "PR.AC-1"],
+        nist=list(controls.SECRET.nist),
     )
 
     # This check applies to variables that LOOK sensitive but have plain-text
@@ -423,9 +424,9 @@ def rule_run_001(pipeline: Pipeline) -> List[Finding]:
     """RUN-001: Shell executor indicators."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.6.2", "A.14.2.6"],
+        iso_27001=list(controls.RUNNER_ISOLATION.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.IP-1", "DE.CM-7"],
+        nist=list(controls.RUNNER_ISOLATION.nist),
     )
 
     shell_tag_re = re.compile(r"\bshell\b", re.I)
@@ -463,9 +464,9 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
     """RUN-002: Privileged Docker mode (docker:dind without restrictions)."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.6.2", "A.9.1.2"],
+        iso_27001=list(controls.PRIVILEGED_CONTAINER.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-4", "PR.IP-1"],
+        nist=list(controls.PRIVILEGED_CONTAINER.nist),
     )
 
     dind_pattern = re.compile(r"docker:.*dind", re.I)
@@ -486,7 +487,7 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                     "`privileged = true`. A privileged container can escape to "
                     "the host, compromising all other workloads on the runner."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.RUNNER_SECURITY,
                 location=job.name,
                 evidence=f"services: {[s for s in job.services if dind_pattern.search(s)]}",
@@ -508,7 +509,7 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                     "A script uses `--privileged` flag when running a container, "
                     "granting the container full host capabilities."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.RUNNER_SECURITY,
                 location=job.name,
                 evidence=next(
@@ -532,9 +533,9 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
     """RUN-003: Shared runner usage."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.3", "A.12.6.2"],
+        iso_27001=list(controls.RUNNER_ISOLATION.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-4", "PR.IP-1"],
+        nist=list(controls.RUNNER_ISOLATION.nist),
     )
 
     shared_tag_re = re.compile(
@@ -617,9 +618,9 @@ def rule_art_001(pipeline: Pipeline) -> List[Finding]:
     """ART-001: Artifacts without expiry."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.8.3.1", "A.11.2.7"],
+        iso_27001=list(controls.ARTIFACT_RETENTION.iso),
         soc2=["CC6.5", "A1.2"],
-        nist=["PR.DS-3", "PR.IP-6"],
+        nist=list(controls.ARTIFACT_RETENTION.nist),
     )
 
     for job in pipeline.jobs:
@@ -653,9 +654,9 @@ def rule_art_002(pipeline: Pipeline) -> List[Finding]:
     """ART-002: Overly broad artifact paths."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.8.3.1", "A.12.4.1"],
+        iso_27001=list(controls.ARTIFACT_EXPOSURE.iso),
         soc2=["CC6.5"],
-        nist=["PR.DS-3"],
+        nist=list(controls.ARTIFACT_EXPOSURE.nist),
     )
 
     broad_patterns = {
@@ -700,9 +701,9 @@ def rule_art_003(pipeline: Pipeline) -> List[Finding]:
     """ART-003: No artifact integrity validation in pipeline."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.2.1", "A.14.2.6"],
+        iso_27001=list(controls.ARTIFACT_INTEGRITY.iso),
         soc2=["CC7.1"],
-        nist=["PR.DS-6", "DE.CM-4"],
+        nist=list(controls.ARTIFACT_INTEGRITY.nist),
     )
 
     # Check if any job generates checksums or signs artifacts
@@ -750,9 +751,9 @@ def rule_dep_001(pipeline: Pipeline) -> List[Finding]:
     """DEP-001: Direct-to-production without any approval gate."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.2", "A.14.2.2"],
+        iso_27001=list(controls.DEPLOY_GOVERNANCE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-3", "DE.CM-3"],
+        nist=list(controls.DEPLOY_GOVERNANCE.nist),
     )
 
     # Build a lookup to check if any needed job has a manual gate
@@ -783,7 +784,7 @@ def rule_dep_001(pipeline: Pipeline) -> List[Finding]:
                     "pipeline will deploy to production — including pipelines "
                     "triggered by force-pushed commits or compromised branches."
                 ),
-                severity=Severity.CRITICAL,
+                severity=Severity.HIGH,
                 category=Category.DEPLOYMENT_GOVERNANCE,
                 location=job.name,
                 evidence=(
@@ -808,9 +809,9 @@ def rule_dep_002(pipeline: Pipeline) -> List[Finding]:
     # i.e. jobs that deploy to production by name without environment: block
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.2", "A.14.2.2"],
+        iso_27001=list(controls.DEPLOY_GOVERNANCE.iso),
         soc2=["CC8.1"],
-        nist=["PR.IP-3"],
+        nist=list(controls.DEPLOY_GOVERNANCE.nist),
     )
 
     prod_name_re = re.compile(r"(deploy.?prod|release.?prod|push.?prod|prod.?deploy)", re.I)
@@ -845,9 +846,9 @@ def rule_dep_003(pipeline: Pipeline) -> List[Finding]:
     """DEP-003: No manual gate anywhere for production deploys."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.1.2", "A.14.2.2"],
+        iso_27001=list(controls.DEPLOY_GOVERNANCE.iso),
         soc2=["CC8.1", "CC7.2"],
-        nist=["PR.IP-3", "RS.MI-1"],
+        nist=list(controls.DEPLOY_GOVERNANCE.nist),
     )
 
     prod_jobs = pipeline.get_production_jobs()
@@ -892,9 +893,9 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
     """SC-001: External script execution (download and execute pattern)."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.6.1", "A.14.2.5"],
+        iso_27001=list(controls.FETCH_AND_EXECUTE.iso),
         soc2=["CC6.6", "CC7.1"],
-        nist=["ID.SC-2", "PR.IP-2"],
+        nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
     # More expansive check than PIPE-003 — catches download-then-execute
@@ -920,7 +921,7 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
                             "compromises the hosting server can replace the script "
                             "and execute arbitrary code in your pipeline."
                         ),
-                        severity=Severity.CRITICAL,
+                        severity=Severity.HIGH,
                         category=Category.SUPPLY_CHAIN,
                         location=job.name,
                         evidence=line.strip()[:200],
@@ -941,9 +942,9 @@ def rule_sc_002(pipeline: Pipeline) -> List[Finding]:
     """SC-002: Unverified external includes."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.14.2.5"],
+        iso_27001=list(controls.THIRD_PARTY_CODE.iso),
         soc2=["CC6.6", "CC6.1"],
-        nist=["ID.SC-3", "PR.IP-2"],
+        nist=list(controls.THIRD_PARTY_CODE.nist),
     )
 
     for inc in pipeline.includes:
@@ -983,9 +984,9 @@ def rule_sc_003(pipeline: Pipeline) -> List[Finding]:
     """SC-003: No dependency scanning stage."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.6.1", "A.14.2.5"],
+        iso_27001=list(controls.NO_DEPENDENCY_SCANNING.iso),
         soc2=["CC6.6", "CC7.1"],
-        nist=["ID.SC-2", "ID.RA-1"],
+        nist=list(controls.NO_DEPENDENCY_SCANNING.nist),
     )
 
     # Include-only manifests (root file is just `include:` directives) parse

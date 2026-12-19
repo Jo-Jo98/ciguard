@@ -7,21 +7,27 @@
 **Visualise + audit CI/CD pipeline security — auditor-grade reports from your terminal.**
 Read-only · self-hosted · never phones home.
 
+![CIGuard: your CI/CD pipeline, mapped and graded. ciguard reads GitLab CI, GitHub Actions and Jenkins files and produces a graded security map. The screenshot shows the interactive map for a four-stage GitLab pipeline, its grade of D (69 out of 100), and two deploy jobs with High and Medium findings.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/hero.png)
+
 ciguard ingests your pipeline configuration (GitHub Actions, GitLab CI, Jenkins) and produces an interactive HTML map showing every job, every dependency, and every security gate — plus a rule-driven finding set anchored to SLSA / NIST SSDF / OWASP CICD-SEC / CIS / PCI DSS standards. Single-file deliverable, suitable for a contractor handing audit results to a client or an internal security team running quarterly posture reviews.
 
 **Supported parsers:** GitLab CI, GitHub Actions, Jenkins (Declarative + node-Scripted + shared library)
-**Output formats:** interactive HTML map *(in development, Slice 14a)*, SARIF 2.1.0, PDF, JSON, HTML
+**Output formats:** interactive HTML map, SARIF 2.1.0, PDF, JSON, HTML
 **Integrations:** drop-in CI templates (GitHub Actions / GitLab CI / Jenkins), Model Context Protocol server for AI clients, GitHub App for live PR feedback
 
 > **New to ciguard?** [USAGE.md](USAGE.md) is a practical walkthrough — who benefits, five-minute integrations for GitLab CI / GitHub Actions / Docker, organisational policy patterns, and what the audit-grade reports actually contain.
 
-> **Note on the framing:** ciguard's product framing was repositioned 2026-04-30 from "static security auditor" (a scanner that publishes findings) to "self-hosted audit visualiser" (auditor-grade visual deliverables). The 44-rule scanner is now the *engine* under the visualiser; the visualiser deliverable lands in the v0.11.x slice. The product before that point still works as a scanner — and the engine, parsers, rules, baseline-delta, SCA enrichment, MCP server, and GitHub App framework all carry forward. Everything below this banner describes the engine's current capabilities; the visualiser-as-product framing is what's coming next.
+> **Note on the framing:** ciguard's product framing was repositioned 2026-04-30 from "static security auditor" (a scanner that publishes findings) to "self-hosted audit visualiser" (auditor-grade visual deliverables). The rule-based scanner is now the *engine* under the visualiser; the visualiser deliverable lands in the v0.11.x slice. The product before that point still works as a scanner — and the engine, parsers, rules, baseline-delta, SCA enrichment, MCP server, and GitHub App framework all carry forward. Everything below this banner describes the engine's current capabilities; the visualiser-as-product framing is what's coming next.
 
 ## Why
 
 CI/CD pipelines are increasingly the highest-value attack surface in software delivery. Common misconfigurations — hardcoded secrets, unpinned images, unprotected production deployments, privileged runners — are routinely exploited (SolarWinds, Codecov, 3CX). Existing SAST tools scan application code but miss pipeline-level risks. Manual review is slow and inconsistent.
 
 `ciguard` runs in seconds, produces actionable reports with compliance mapping, and is auditable enough for regulated environments.
+
+## How it works
+
+![How it works, in three steps. One: point ciguard at your pipeline file (.gitlab-ci.yml, .github/workflows/*.yml or Jenkinsfile); it needs no agent, account or CI server access. Two: it checks every job and rates each finding by how exploitable it is, for example hardcoded secrets and outside text run as code as Critical, and unpinned images, privileged containers and deploys with no manual gate as High. Three: you get an A to F grade with ISO 27001, SOC 2 and NIST CSF control references, as an interactive pipeline map, a PDF report, SARIF and JSON.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/how-it-works.png)
 
 ## Install
 
@@ -72,20 +78,30 @@ ANTHROPIC_API_KEY=sk-ant-... ciguard scan --input .gitlab-ci.yml --llm --output 
 
 Exit codes: `0` clean, `2` critical findings, `1` error.
 
+## What you get
+
+**The line an attacker could use.** A finding points at the exact step, says why it is exploitable, and gives the fix.
+
+![A GitHub Actions workflow that echoes the issue title inside a run step, next to the finding ciguard reports for it: Critical, GHA-PIPE-003, Script Injection via Untrusted Context, at greet, steps[0].run, with the fix of passing the title through an environment variable. One Critical finding caps the grade at D.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/what-it-catches.png)
+
+**The pipeline map.** One self-contained HTML file: every job in the order it runs, each finding on the job that has it, production targets and manual gates marked, and the grade with its reason.
+
+![Annotated screenshot of the ciguard pipeline map for a GitLab pipeline with lint, test, build and deploy stages. Four callouts mark the grade and its reason, the stage order, the findings on each job, and the production and manual-gate flags.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/pipeline-map.png)
+
 ## Features
 
-- **Three platforms** — GitLab CI (19 rules), GitHub Actions (12 rules covering supply-chain, IAM, runner, deploy-governance, plus advanced GHA-specific risks: `pull_request_target` misuse, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
-- **46 deterministic security rules** across 6 categories
+- **Three platforms** — GitLab CI (19 rules), GitHub Actions (15 rules covering supply-chain, IAM, runner, deploy-governance, plus the GHA event-model risks: script injection through attacker-controlled contexts, checkout of untrusted pull-request code in privileged workflows, `pull_request_target` and `workflow_run` triggers, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
+- **49 deterministic security rules** across 6 categories
   (Pipeline Integrity, Identity & Access, Runner Security, Artifact Handling, Deployment Governance, Supply Chain),
   including a cross-platform pin-discipline family (`SCA-PIN-001/002/004`) covering digest pinning, mutable-tag detection, and Helm chart version pinning
 - **Policy engine** — 17 built-in organisational policies (7 GitLab CI + 6 GitHub Actions + 4 Jenkins) plus custom YAML policies. Each built-in declares the platforms it applies to; the evaluator filters automatically.
-- **Scanner integrations** — Semgrep CE, OpenSSF Scorecard, GitLab native security artifacts (all optional, graceful when unavailable)
+- **Second engine for GitHub Actions**: when [zizmor](https://docs.zizmor.sh) is on PATH, ciguard runs it and folds its findings into the same report, grade, baseline and suppression flow (optional, offline by default; see [GitHub Actions deep analysis](#github-actions-deep-analysis-zizmor)). Adapters for Semgrep CE, OpenSSF Scorecard and GitLab native security reports exist in `ciguard.scanners`, but no command calls them yet.
 - **AI enrichment** — optional Claude / OpenAI executive summaries and remediation plans
 - **Four report formats** — HTML (dark, self-contained, no CDN), JSON (API-ready), PDF (8 sections, audit-grade), SARIF 2.1.0 (uploads to GitHub Code Scanning → Security tab)
 - **Web UI** — drag-and-drop upload, live results, downloadable reports
 - **REST API** — FastAPI with OpenAPI docs at `/api/docs`
-- **Risk scoring** — weighted A–F grade with per-category breakdown
-- **Compliance mapping** — ISO 27001, SOC 2, NIST CSF on every finding
+- **Risk scoring**: weighted A to F grade with per-category breakdown and severity ceilings (a Critical finding cannot grade above D)
+- **Compliance mapping**: control references on every finding for ISO/IEC 27001:2022 Annex A, NIST CSF 2.0 and SOC 2 (2017 Trust Services Criteria). See [Compliance mapping](#compliance-mapping)
 
 ## Validated against real-world pipelines
 
@@ -133,6 +149,33 @@ Weighted score across 6 categories — each contributes a percentage of the over
 | Artifact Handling | 7.5% |
 
 **Grades:** A (90–100), B (80–89), C (70–79), D (60–69), F (<60).
+
+![The grade scale: F below 60, D from 60 to under 70, C from 70 to under 80, B from 80 to under 90, A at 90 and above. A worked example shows the demo pipeline scoring 74.5 on the weights alone and being reported as 69, grade D, because of one Critical finding. Ceilings: any High finding caps the grade at B, any Critical finding at D, and three or more Critical findings is always an F.](https://raw.githubusercontent.com/Jo-Jo98/ciguard/main/docs/images/grading.png)
+
+The grade is an aid for audits. It is not a certification, and it does not guarantee that a pipeline is secure.
+
+### Severity ceilings
+
+The weighted score alone dilutes a single serious finding: one Critical in a 25%-weight category costs about 6 points, which would still read as an A. An audit grade must not do that, so the worst severity present puts a ceiling on the score:
+
+| Worst finding present | Ceiling |
+|---|---|
+| 3 or more Critical | 59 (F) |
+| 1 or 2 Critical | 69 (D at best) |
+| Any High | 89 (B at best) |
+| Medium or lower only | none |
+
+The weighted score still applies below the ceiling. When a ceiling lowers the score, every report says so: the terminal, HTML and PDF outputs print the reason, and JSON carries `risk_score.cap_reason` and `risk_score.uncapped_overall`.
+
+### What the severities mean
+
+| Severity | Meaning | Examples |
+|---|---|---|
+| **Critical** | Exploitable as written, or a credential is exposed. No second failure is needed. | Hardcoded secret; attacker-controlled text expanded into a script on a privileged trigger; pull-request code checked out in a `pull_request_target` workflow |
+| **High** | A control is missing or weak. One further failure (compromised dependency, malicious insider, runner co-tenant) reaches credentials or production. | Unpinned action or image; privileged container; fetch-and-execute install script; production deploy with no approval gate; end-of-life base image |
+| **Medium / Low / Info** | Hardening and hygiene. | Artifacts without expiry; tag-pinned rather than digest-pinned image |
+
+Up to v0.11.2 several High-class weaknesses (privileged Docker-in-Docker, `curl | bash`, deploy jobs without an approval gate, end-of-life images, `secrets: inherit` to an unpinned workflow) were rated Critical. They are High from v0.12, so that Critical keeps one meaning. Existing baselines stay valid: a finding's fingerprint does not include its severity.
 
 ## MCP server (AI-native integration)
 
@@ -217,6 +260,59 @@ The fingerprint is stable — the same evidence string always hashes to the same
 
 **Workspace allowlist (`CIGUARD_MCP_ROOT`):** when set, every tool that takes a path argument refuses paths outside the allowlist. Defence-in-depth on the path-traversal class. Stays optional — local-dev usage works without it.
 
+## GitHub Actions deep analysis (zizmor)
+
+ciguard's own GitHub Actions rules cover the weaknesses that are exploitable as written. [zizmor](https://docs.zizmor.sh) covers a much longer tail: cache poisoning, credential persistence in artifacts, spoofable bot checks, over-provisioned secrets, unsound `contains()` conditions, `GITHUB_ENV` writes, and more. ciguard does not re-implement that tail. If zizmor is on PATH, ciguard runs it against each workflow and merges the results:
+
+```bash
+pip install zizmor          # or: brew install zizmor
+ciguard scan --input .github/workflows/release.yml --output report.html
+```
+
+- zizmor findings appear as ordinary findings with rule ids `ZIZMOR-<audit>` and `source: zizmor`. They count toward the score and grade, show on the pipeline map, flow into SARIF / PDF / JSON, and can be baselined or suppressed in `.ciguardignore` like any other finding.
+- Where a zizmor audit and a native rule describe the same weakness at the same place (for example `template-injection` and `GHA-PIPE-003` on one step), only the native finding is reported.
+- Every report lists the engines that ran. When zizmor is not installed, GitHub Actions reports carry a **coverage gap** note that names what was not examined, so a clean result is never mistaken for a full one.
+- zizmor always runs with `--offline` and with `GH_TOKEN` / `GITHUB_TOKEN` removed from its environment. Set `CIGUARD_ZIZMOR_ONLINE=1` to allow its online audits (known-vulnerable actions, impostor commits); `ciguard --offline` still overrides that.
+- The scanned repository's own `zizmor.yml` is ignored (`--no-config`). Suppressions belong in `.ciguardignore`, where a written reason is mandatory.
+- `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) turns the integration off. The GitHub App never runs zizmor: it scans repositories it does not control, and that change to its threat model has not been reviewed.
+
+## Compliance mapping
+
+Every finding carries control references for three frameworks, and every report names the edition:
+
+- **ISO/IEC 27001:2022**, Annex A
+- **NIST Cybersecurity Framework 2.0**
+- **SOC 2**, 2017 Trust Services Criteria
+
+References are set by weakness, not by rule, so the same weakness cites the same controls on GitLab CI, GitHub Actions and Jenkins. The table lives in one file, [`src/ciguard/compliance.py`](src/ciguard/compliance.py), where each row also says why those controls apply.
+
+| Weakness | ISO/IEC 27001:2022 Annex A | NIST CSF 2.0 |
+|---|---|---|
+| Credential in plain text | A.5.17, A.8.24 | PR.AA-01, PR.DS-01 |
+| Token left where later steps can read it | A.5.17, A.8.27 | PR.AA-01, PR.DS-01 |
+| Token or job with more access than it needs | A.8.2, A.8.3 | PR.AA-05 |
+| Image or chart referenced by a movable tag | A.8.19, A.8.32 | PR.PS-01, PR.DS-01 |
+| Third-party action, include or workflow not pinned | A.8.19, A.8.27 | GV.SC-05, PR.PS-06 |
+| All secrets passed to unpinned third-party code | A.5.17, A.8.19 | GV.SC-05, PR.PS-06 |
+| Script downloaded and run unverified | A.8.19, A.8.27 | PR.PS-06, PR.DS-01 |
+| End-of-life or known-vulnerable component | A.8.8 | ID.RA-01, PR.PS-02 |
+| No dependency scanning | A.8.8, A.8.27 | GV.SC-07, ID.RA-01 |
+| Outside-controlled text run as code | A.8.28, A.8.27 | PR.PS-06, PR.PS-01 |
+| Privileged workflow an outsider can trigger | A.8.2, A.8.27 | PR.AA-05, PR.PS-01 |
+| Pipeline behaviour decided at run time | A.8.27, A.8.19 | PR.PS-01 |
+| Runner shared across trust levels | A.8.22, A.8.31 | PR.IR-01, PR.PS-01 |
+| Container that can reach the host | A.8.22, A.8.27 | PR.AA-05, PR.IR-01 |
+| Deployment with no approval gate | A.8.32 | ID.RA-07, PR.AA-05 |
+| Artifacts kept with no expiry | A.8.10 | ID.AM-08 |
+| Artifact path too broad | A.8.12 | PR.DS-01 |
+| Artifacts with no integrity check | A.8.24 | PR.DS-01 |
+
+SOC 2 criteria are listed per rule; `ciguard.explain_rule` (MCP) and the JSON report show them.
+
+Up to v0.11.2 the references used ISO/IEC 27001:2013 Annex A and NIST CSF 1.1 identifiers. They were moved to the current editions using the publishers' own correspondence tables (ISO/IEC 27002:2022 Annex B; NIST, "The NIST CSF 2.0 Core With Withdrawn CSF 1.1 Elements"). A few old citations did not describe their rule and were replaced rather than carried over.
+
+A mapping tells an auditor where a finding is relevant. It is not a statement that a control is met or failed.
+
 ## Suppressing findings (`.ciguardignore`)
 
 Drop a `.ciguardignore` YAML file at your repo root to suppress findings that you've reviewed and accepted. Every entry **must** include a written `reason` — naked rule-id-only disables are rejected by design (auditors need to know *why*).
@@ -233,6 +329,14 @@ Drop a `.ciguardignore` YAML file at your repo root to suppress findings that yo
 ```
 
 Suppressed findings still appear in HTML / PDF / JSON / SARIF reports under a dedicated **Suppressed** section so the audit trail is preserved — they just don't contribute to the risk score or trigger CI failure. Override discovery with `--ignore-file <path>`; disable entirely with `--no-ignore-file`.
+
+**Uploading to GitHub code scanning.** In SARIF, a suppressed finding is a result with a `suppressions` entry. GitHub code scanning does not act on that entry by itself: the result still becomes an open alert. To keep accepted findings out of the open alerts, either drop them before the upload, as ciguard's own [dogfood workflow](.github/workflows/dogfood.yml) does:
+
+```bash
+jq '.runs[0].results |= map(select((.suppressions // []) | length == 0))' ciguard.sarif > open.sarif
+```
+
+or run the `advanced-security/dismiss-alerts` action after the upload, which dismisses the matching alerts instead.
 
 ## Drop-in CI templates
 
@@ -444,9 +548,11 @@ Every outbound network call ciguard can make, why it makes it, and how to disabl
 | `endoflife.date` | SCA EOL/EOS lookups for container base images + language runtimes (rules `SCA-EOL-001/002/003`, `SCA-EOS-001`) AND infrastructure-inventory cycle lookups (`ciguard inventory`) | `--offline` |
 | Operator-supplied admin APIs (Jenkins, GitLab self-host, GHE, Nexus, JFrog Artifactory, SonarQube, ArgoCD, Harbor) | `ciguard inventory` only, and only when `CIGUARD_<TOOL>_URL` + auth env vars are set. No discovery; strict env-var gate. | unset the env vars |
 | `api.anthropic.com` / `api.openai.com` | LLM enrichment (executive summary + remediation) — **opt-in only** | omit `--llm` (default) |
-| Semgrep registry, OpenSSF Scorecard | External scanner integrations — only run when their binaries are installed and present on PATH | `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) |
+| None (zizmor, local process) | GitHub Actions scans, when the `zizmor` binary is on PATH. Runs with `--offline` and no GitHub token, so it makes no network call | `--no-scanners` (or `CIGUARD_NO_SCANNERS=1`) |
+| `api.github.com` (via zizmor) | Only when `CIGUARD_ZIZMOR_ONLINE=1` is set and `--offline` is not: zizmor's online audits | leave `CIGUARD_ZIZMOR_ONLINE` unset (default), or `--offline` |
+| Semgrep registry, OpenSSF Scorecard | Not reachable today: the adapters exist in `ciguard.scanners` but no command calls them | n/a |
 
-`--offline` covers the SCA path: cache-only reads, no HTTP. `--no-scanners` disables the external-binary lane (Semgrep / Scorecard / GitLab native) entirely. Use both together for a fully hardened, network-free run:
+`--offline` covers the SCA path: cache-only reads, no HTTP. `--no-scanners` disables the external-binary lane (zizmor) entirely. Use both together for a fully hardened, network-free run:
 
 ```bash
 ciguard scan-repo . --offline --no-scanners
@@ -546,3 +652,5 @@ Issues and PRs welcome. Please run the full test suite and the fixture validator
 ## License
 
 Apache 2.0 — see [LICENSE](LICENSE).
+
+GitLab, GitHub and Jenkins are trademarks of their respective owners. ciguard is not affiliated with or endorsed by them.

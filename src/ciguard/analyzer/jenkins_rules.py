@@ -23,6 +23,7 @@ from __future__ import annotations
 from typing import Callable, List
 
 from ..models.jenkinsfile import Agent, EnvBinding, Jenkinsfile
+from .. import compliance as controls
 from ..models.pipeline import (
     Category,
     ComplianceMapping,
@@ -51,9 +52,9 @@ def rule_jkn_pipe_001(jf: Jenkinsfile) -> List[Finding]:
     runtime environment can drift silently between runs."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.12.5.1", "A.14.2.2"],
+        iso_27001=list(controls.UNPINNED_IMAGE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-1", "ID.RA-1"],
+        nist=list(controls.UNPINNED_IMAGE.nist),
     )
 
     def check(agent: Agent, location: str) -> None:
@@ -106,9 +107,9 @@ def rule_jkn_iam_001(jf: Jenkinsfile) -> List[Finding]:
     Provider entry; literals end up checked into source control."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.9.4.1", "A.9.2.4"],
+        iso_27001=list(controls.SECRET.iso),
         soc2=["CC6.1", "CC6.7"],
-        nist=["PR.AC-1", "PR.DS-5"],
+        nist=list(controls.SECRET.nist),
     )
 
     def check(binding: EnvBinding, location: str) -> None:
@@ -127,7 +128,7 @@ def rule_jkn_iam_001(jf: Jenkinsfile) -> List[Finding]:
                 "set to a literal value that pattern-matches a secret. "
                 "Anyone with read access to the repo can see it."
             ),
-            severity=Severity.HIGH,
+            severity=Severity.CRITICAL,
             category=Category.IDENTITY_ACCESS,
             location=location,
             evidence=f"{binding.key} = '<redacted, {len(binding.value)} chars>'",
@@ -165,9 +166,9 @@ def rule_jkn_run_001(jf: Jenkinsfile) -> List[Finding]:
         return []
 
     compliance = ComplianceMapping(
-        iso_27001=["A.6.2.2", "A.13.1.3"],
+        iso_27001=list(controls.RUNNER_ISOLATION.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-5", "PR.PT-3"],
+        nist=list(controls.RUNNER_ISOLATION.nist),
     )
     return [Finding(
         id=_finding_id("JKN-RUN-001"),
@@ -221,9 +222,9 @@ def rule_jkn_run_002(jf: Jenkinsfile) -> List[Finding]:
     kernel."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.13.1.3", "A.6.2.2"],
+        iso_27001=list(controls.PRIVILEGED_CONTAINER.iso),
         soc2=["CC6.1", "CC6.6"],
-        nist=["PR.AC-5", "PR.PT-3"],
+        nist=list(controls.PRIVILEGED_CONTAINER.nist),
     )
 
     def check(agent: Agent, location: str) -> None:
@@ -244,7 +245,7 @@ def rule_jkn_run_002(jf: Jenkinsfile) -> List[Finding]:
                         "escape the container sandbox and reach the host and "
                         "any other tenant on the same Jenkins controller."
                     ),
-                    severity=Severity.CRITICAL,
+                    severity=Severity.HIGH,
                     category=Category.RUNNER_SECURITY,
                     location=location,
                     evidence=f"args '{agent.args}'",
@@ -282,9 +283,9 @@ def rule_jkn_sc_001(jf: Jenkinsfile) -> List[Finding]:
     `eval $VAR`, PowerShell IEX cradles, etc."""
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.14.2.5", "A.12.6.1"],
+        iso_27001=list(controls.FETCH_AND_EXECUTE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-1", "DE.CM-4"],
+        nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
     for stage_name, script in jf.all_step_scripts():
@@ -342,9 +343,9 @@ def rule_jkn_sc_002(jf: Jenkinsfile) -> List[Finding]:
     """
     findings: List[Finding] = []
     compliance = ComplianceMapping(
-        iso_27001=["A.14.2.5", "A.12.5.1"],
+        iso_27001=list(controls.DYNAMIC_PIPELINE_CODE.iso),
         soc2=["CC8.1", "CC7.1"],
-        nist=["PR.IP-1", "DE.CM-4"],
+        nist=list(controls.DYNAMIC_PIPELINE_CODE.nist),
     )
 
     for stage_name, step in jf.all_steps():
@@ -401,9 +402,9 @@ def rule_jkn_lib_001(jf: Jenkinsfile) -> List[Finding]:
     if len(lib.raw_args) > 120:
         args_preview += " …"
     compliance = ComplianceMapping(
-        iso_27001=["A.14.2.5", "A.12.5.1"],
+        iso_27001=list(controls.DYNAMIC_PIPELINE_CODE.iso),
         soc2=["CC8.1"],
-        nist=["PR.IP-1"],
+        nist=list(controls.DYNAMIC_PIPELINE_CODE.nist),
     )
     return [Finding(
         id=_finding_id("JKN-LIB-001"),

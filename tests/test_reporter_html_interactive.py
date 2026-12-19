@@ -808,3 +808,144 @@ def test_write_report_creates_parent_dir(tmp_path: Path) -> None:
     assert written == out
     assert out.exists()
     assert out.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+# ---------------------------------------------------------------------------
+# Layout: stage columns (GitLab) and dependency edges (GHA, Jenkins)
+# ---------------------------------------------------------------------------
+
+class TestMapLayout:
+    """The map must show a pipeline's flow on every platform. Before v0.12
+    only GitLab pipelines that used `needs:` drew any: a stage-based GitLab
+    pipeline collapsed into one column, and GitHub Actions / Jenkins jobs
+    had no edges at all."""
+
+    def _visual(self, report):
+        from ciguard.reporter.html_interactive import _to_visual_data
+        return _to_visual_data(report)
+
+    def _gitlab(self, text):
+        import yaml as _yaml
+        from ciguard.analyzer.engine import AnalysisEngine
+        from ciguard.parser.gitlab_parser import GitLabCIParser
+        pipeline = GitLabCIParser().parse(_yaml.safe_load(text))
+        return AnalysisEngine(enable_sca=False).analyse(pipeline, pipeline_name="x.yml")
+
+    def _gha(self, text):
+        import yaml as _yaml
+        from ciguard.analyzer.engine import AnalysisEngine
+        from ciguard.parser.github_actions import GitHubActionsParser
+        wf = GitHubActionsParser().parse(_yaml.safe_load(text))
+        return AnalysisEngine(enable_sca=False).analyse(wf, pipeline_name="x.yml")
+
+    def test_gitlab_stage_pipeline_gets_one_column_per_stage(self):
+        data = self._visual(self._gitlab("""
+stages: [lint, test, build, deploy]
+lint:   {stage: lint,   script: [make lint]}
+unit:   {stage: test,   script: [make test]}
+e2e:    {stage: test,   script: [make e2e]}
+package: {stage: build, script: [make package]}
+ship:   {stage: deploy, script: [make ship]}
+"""))
+        assert data["meta"]["layout"] == "stages"
+        columns = {j["name"]: j["column"] for j in data["jobs"]}
+        assert columns == {"lint": 0, "unit": 1, "e2e": 1, "package": 2, "ship": 3}
+
+    def test_gitlab_empty_stages_take_no_column(self):
+        data = self._visual(self._gitlab("""
+stages: [lint, test, build, deploy]
+lint: {stage: lint,   script: [make lint]}
+ship: {stage: deploy, script: [make ship]}
+"""))
+        columns = {j["name"]: j["column"] for j in data["jobs"]}
+        assert columns == {"lint": 0, "ship": 1}
+
+    def test_gitlab_pre_and_post_stages_bracket_the_rest(self):
+        data = self._visual(self._gitlab("""
+stages: [build, test]
+cleanup: {stage: .post, script: [make clean]}
+compile: {stage: build, script: [make]}
+setup:   {stage: .pre,  script: [make setup]}
+"""))
+        columns = {j["name"]: j["column"] for j in data["jobs"]}
+        assert columns == {"setup": 0, "compile": 1, "cleanup": 2}
+
+    def test_gitlab_default_stage_order_when_none_declared(self):
+        data = self._visual(self._gitlab("""
+ship:    {stage: deploy, script: [make ship]}
+compile: {stage: build,  script: [make]}
+"""))
+        columns = {j["name"]: j["column"] for j in data["jobs"]}
+        assert columns == {"compile": 0, "ship": 1}
+
+    def test_gha_needs_become_edges_keyed_by_job_id(self):
+        report = self._gha("""
+on: push
+permissions: {contents: read}
+jobs:
+  lint:
+    name: Lint the code
+    runs-on: ubuntu-latest
+    steps: [{run: make lint}]
+  test:
+    name: Unit tests
+    needs: [lint]
+    runs-on: ubuntu-latest
+    steps: [{run: make test}]
+  deploy:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    environment: production
+    steps: [{run: make deploy}]
+""")
+        data = self._visual(report)
+        assert data["meta"]["layout"] == "dag"
+        by_id = {j["id"]: j for j in data["jobs"]}
+        assert set(by_id) == {"lint", "test", "deploy"}
+        edges = {(e["from"], e["to"]) for e in data["edges"]}
+        assert edges == {("lint", "test"), ("lint", "deploy"), ("test", "deploy")}
+        assert all(j["column"] is None for j in data["jobs"])
+        # No GitLab default stage leaking onto a platform without stages.
+        assert all(j["stage"] is None for j in data["jobs"])
+        assert by_id["deploy"]["targets_production"] is True
+
+    def test_gha_findings_attach_to_jobs_that_have_display_names(self):
+        # Finding locations use the job id (`jobs.greet...`). With the node
+        # keyed by display name they fell through to "pipeline-level".
+        report = self._gha("""
+on: issues
+permissions: {contents: read}
+jobs:
+  greet:
+    name: Say hello
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.issue.title }}"
+""")
+        data = self._visual(report)
+        job = data["jobs"][0]
+        assert [f["rule_id"] for f in job["findings"]] == ["GHA-PIPE-003"]
+        assert data["pipeline_globals"]["count"] == 0
+
+    def test_jenkins_stages_chain_in_sequence(self):
+        from ciguard.analyzer.engine import AnalysisEngine
+        from ciguard.parser.jenkinsfile import JenkinsfileParser
+        path = Path(__file__).parent / "fixtures" / "jenkins" / "bad_jenkinsfile.Jenkinsfile"
+        jf = JenkinsfileParser().parse_file(path)
+        report = AnalysisEngine(enable_sca=False).analyse(jf, pipeline_name=path.name)
+        data = self._visual(report)
+        names = [j["name"] for j in data["jobs"]]
+        assert len(names) >= 2
+        id_of = {j["name"]: j["id"] for j in data["jobs"]}
+        expected = {(id_of[a], id_of[b]) for a, b in zip(names, names[1:])}
+        assert {(e["from"], e["to"]) for e in data["edges"]} == expected
+
+    def test_report_text_carries_no_internal_project_wording(self):
+        from ciguard.reporter.html_interactive import render
+        html = render(self._gitlab("""
+variables: {DB_PASSWORD: "hunter2hunter2_demo"}
+build: {stage: build, script: [make]}
+"""))
+        assert "Pipeline-level finding" in html  # the banner did render
+        for phrase in ("Slice 14", "Slice 16", "Slice 17", "closeout"):
+            assert phrase not in html, f"internal wording leaked: {phrase!r}"

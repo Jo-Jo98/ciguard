@@ -292,6 +292,10 @@ async def clone_and_scan_executor(job: ScanJob) -> Dict[str, Any]:
             extract_path,
             offline=False,
             include_findings=True,
+            # The App scans repositories it does not control. Running an
+            # extra analyser binary over that input is a change to the
+            # App's threat model, so it stays off until that is reviewed.
+            external_engines=False,
         )
 
     app_result = _to_app_result(scan_result)

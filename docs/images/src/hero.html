@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CIGuard: hero</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { width: 1200px; height: 630px; }
+  .left { position: absolute; left: 56px; top: 52px; width: 560px; }
+  .left h1 { margin-top: 46px; font-size: 52px; }
+  .left .lede { margin-top: 22px; }
+  .left .code { margin-top: 28px; font-size: 16px; padding: 15px 18px; }
+  .chips { margin-top: 24px; display: flex; gap: 8px; width: 600px; }
+  .chips .chip { font-size: 15.5px; padding: 8px 13px; gap: 8px; }
+
+  /* The frame shows the left of the real report and fades out at the
+     canvas edge, so nothing is cut mid-word. */
+  .shot { position: absolute; left: 656px; top: 66px; width: 860px;
+           -webkit-mask-image: linear-gradient(90deg, #000 0, #000 350px, transparent 496px); }
+  .shot .window .crop { width: 860px; height: 470px; overflow: hidden; }
+  .shot .window img { width: 1290px; }
+
+  /* Two zoomed excerpts of the same screenshot: the grade, and the deploy
+     jobs. Source coordinates are in the 1700px-wide screenshot. */
+  .inset.grade { left: 934px; top: 112px; width: 236px; height: 96px;
+                  background-size: 2890px auto; background-position: -2653px -14px; }
+  .inset.deploy { left: 916px; top: 330px; width: 254px; height: 262px;
+                   background-size: 1615px auto; background-position: -947px -212px; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="lockup"><svg viewBox="0 0 100 127" aria-hidden="true"><path d="M0 0H100V78.5L50 127L0 78.5Z" fill="#58a6ff"/><path d="M25 52H75" stroke="#0c1018" stroke-width="5.5"/><circle cx="25" cy="52" r="9.2" fill="#0c1018"/><circle cx="50" cy="52" r="9.2" fill="#0c1018"/><circle cx="75" cy="52" r="9.2" fill="#0c1018"/></svg><span class="wordmark">CIGuard</span></div>
+    <h1>Your CI/CD pipeline,<br><em>mapped and graded.</em></h1>
+    <p class="lede">Reads your <strong>GitLab CI</strong>, <strong>GitHub Actions</strong> and <strong>Jenkins</strong> files, flags weaknesses an attacker could use, and gives you a report you can hand to a client or an auditor.</p>
+    <div class="code"><span class="p">$</span> pip install ciguard
+<span class="p">$</span> ciguard scan -i .gitlab-ci.yml \
+      -f html-interactive -o map.html</div>
+    <div class="chips">
+      <span class="chip">Runs on your machine</span>
+      <span class="chip">Never edits your files</span>
+      <span class="chip">Offline mode</span>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i><span>map.html</span></div>
+      <div class="crop"><img src="shots/map.png" alt=""></div>
+    </div>
+  </div>
+  <div class="inset grade"></div>
+  <div class="inset deploy"></div>
+</body>
+</html>

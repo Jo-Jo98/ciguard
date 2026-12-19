@@ -54,6 +54,7 @@ def scan_one(
     ignore_file: Optional[Path] = None,
     no_ignore: bool = False,
     return_images: bool = False,
+    external_engines: bool = True,
 ):
     """Scan a single pipeline file and return the full Report.
 
@@ -72,8 +73,8 @@ def scan_one(
         target = JenkinsfileParser().parse_file(path)
     else:
         target = GitLabCIParser().parse_file(path)
-    engine = AnalysisEngine(sca_offline=offline)
-    report = engine.analyse(target, pipeline_name=path.name)
+    engine = AnalysisEngine(sca_offline=offline, external_engines=external_engines)
+    report = engine.analyse(target, pipeline_name=path.name, source_path=path)
 
     if not no_ignore:
         ig_path = ignore_file
@@ -108,6 +109,7 @@ def scan_repo(
     no_ignore_file: bool = False,
     follow_symlinks: bool = False,
     include_findings: bool = False,
+    external_engines: bool = True,
 ) -> Dict[str, Any]:
     """Discover and scan every pipeline file under `repo_path`.
 
@@ -160,6 +162,9 @@ def scan_repo(
     # SCA-PIN-003 collects every image reference paired with its file so
     # cross-pipeline drift can be detected after the per-file loop.
     file_image_pairs: List[tuple[str, ImageReference]] = []
+    # Engines that contributed, and coverage gaps, across the whole repo.
+    engines: List[str] = []
+    coverage_notes: List[str] = []
 
     for df in discovered:
         rel_path = str(df.path.relative_to(repo_path))
@@ -170,10 +175,17 @@ def scan_repo(
                 offline=offline,
                 no_ignore=no_ignore_file,
                 return_images=True,
+                external_engines=external_engines,
             )
             report, images = scan_result
             for img in images:
                 file_image_pairs.append((rel_path, img))
+            for engine_name in report.engines:
+                if engine_name not in engines:
+                    engines.append(engine_name)
+            for note in report.coverage_notes:
+                if note not in coverage_notes:
+                    coverage_notes.append(note)
         except Exception as exc:
             files.append({
                 "path": rel_path,
@@ -236,6 +248,8 @@ def scan_repo(
         "fails_threshold": fails_threshold,
         "files": files,
         "cross_pipeline_findings": cross_pipeline_findings,
+        "engines": engines,
+        "coverage_notes": coverage_notes,
     }
     if include_findings:
         result["findings"] = all_findings

@@ -1,0 +1,14 @@
+# The workflow shown in what-it-catches.png. build.sh scans it and fails
+# if ciguard stops reporting GHA-PIPE-003, so the image cannot go stale.
+name: issue-triage
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Opened ${{ github.event.issue.title }}"

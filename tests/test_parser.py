@@ -324,10 +324,12 @@ class TestBadPipeline:
         assert len(sc_003) >= 1, "Should flag missing dependency scan"
 
     def test_risk_score_is_low(self):
-        # Bad pipeline should score poorly
-        assert self.report.risk_score.overall < 50, (
-            f"Expected risk score < 50, got {self.report.risk_score.overall}"
+        # Bad pipeline should fail outright: it carries several hardcoded
+        # secrets, and three or more Criticals is an F.
+        assert self.report.risk_score.overall < 60, (
+            f"Expected risk score < 60, got {self.report.risk_score.overall}"
         )
+        assert self.report.risk_score.grade == "F"
 
     def test_grade_is_d_or_f(self):
         assert self.report.risk_score.grade in ("D", "F"), (

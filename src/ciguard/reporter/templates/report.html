@@ -727,6 +727,21 @@
           </svg>
         </div>
         <div class="grade-badge {{ report.risk_score.grade | grade_class }}">{{ report.risk_score.grade }}</div>
+        {% if report.risk_score.cap_reason %}
+        <div style="font-size:11px; color:var(--text-muted); text-align:center; margin-top:4px; max-width:220px;">
+          Grade ceiling: {{ report.risk_score.cap_reason }} (weighted score {{ report.risk_score.uncapped_overall }}/100)
+        </div>
+        {% endif %}
+        {% if report.engines %}
+        <div style="font-size:11px; color:var(--text-muted); text-align:center; margin-top:4px; max-width:220px;">
+          Engines: {{ report.engines | join(", ") }}
+        </div>
+        {% endif %}
+        {% for note in report.coverage_notes %}
+        <div style="font-size:11px; color:var(--grade-d); text-align:center; margin-top:4px; max-width:220px;">
+          Coverage gap: {{ note }}
+        </div>
+        {% endfor %}
         <div style="font-size:11px; color:var(--text-muted); text-align:center; margin-top:4px;">
           {% if report.risk_score.grade == 'A' %}Well-secured pipeline
           {% elif report.risk_score.grade == 'B' %}Good posture, minor issues
@@ -948,9 +963,9 @@
             <pre>{{ finding.remediation }}</pre>
             <h4>Compliance</h4>
             <p style="font-size:11px; color:var(--text-muted);">
-              {% if finding.compliance.iso_27001 %}ISO 27001: {{ finding.compliance.iso_27001 | join(', ') }}&nbsp;&nbsp;{% endif %}
+              {% if finding.compliance.iso_27001 %}ISO 27001:2022: {{ finding.compliance.iso_27001 | join(', ') }}&nbsp;&nbsp;{% endif %}
               {% if finding.compliance.soc2 %}SOC 2: {{ finding.compliance.soc2 | join(', ') }}&nbsp;&nbsp;{% endif %}
-              {% if finding.compliance.nist %}NIST CSF: {{ finding.compliance.nist | join(', ') }}{% endif %}
+              {% if finding.compliance.nist %}NIST CSF 2.0: {{ finding.compliance.nist | join(', ') }}{% endif %}
             </p>
           </div>
         </td>
@@ -1035,11 +1050,11 @@
       <tr>
         <td>
           {% if row.framework == 'ISO 27001' %}
-            <span class="framework-badge fw-iso">ISO 27001</span>
+            <span class="framework-badge fw-iso">ISO 27001:2022</span>
           {% elif row.framework == 'SOC 2' %}
             <span class="framework-badge fw-soc">SOC 2</span>
           {% else %}
-            <span class="framework-badge fw-nist">NIST CSF</span>
+            <span class="framework-badge fw-nist">NIST CSF 2.0</span>
           {% endif %}
         </td>
         <td><code>{{ row.control }}</code></td>

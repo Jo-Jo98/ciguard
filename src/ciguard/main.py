@@ -150,7 +150,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     print(f"{_DIM}[{step}/{total_steps}]{_RESET} Running security rules ...", end=" ", flush=True)
     step += 1
     engine = AnalysisEngine(sca_offline=getattr(args, "offline", False))
-    report = engine.analyse(target_for_summary, pipeline_name=input_path.name)
+    report = engine.analyse(
+        target_for_summary, pipeline_name=input_path.name, source_path=input_path,
+    )
     total = report.summary["total"]
     crits = report.summary["by_severity"].get("Critical", 0)
     highs = report.summary["by_severity"].get("High", 0)
@@ -453,7 +455,9 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     print(f"{_GREEN}OK{_RESET}")
 
     print(f"{_DIM}[2/3]{_RESET} Running security rules ...", end=" ", flush=True)
-    report = AnalysisEngine().analyse(target, pipeline_name=input_path.name)
+    report = AnalysisEngine().analyse(
+        target, pipeline_name=input_path.name, source_path=input_path,
+    )
     print(f"{_GREEN}OK{_RESET}  ({report.summary['total']} findings captured)")
 
     print(f"{_DIM}[3/3]{_RESET} Writing baseline ...", end=" ", flush=True)
@@ -1152,7 +1156,15 @@ def _print_terminal_report(report) -> None:
     print(f"{_BOLD}  ciguard Scan Results — {report.pipeline_name}{_RESET}")
     print(f"{'=' * 60}")
     print(f"  Risk Score : {gc}{_BOLD}{score.overall}/100{_RESET}  Grade: {gc}{_BOLD}{score.grade}{_RESET}")
+    if score.cap_reason:
+        print(f"  {_DIM}Capped from {score.uncapped_overall}/100 ({score.cap_reason}){_RESET}")
+    if getattr(report, "engines", None):
+        print(f"  Engines    : {', '.join(report.engines)}")
     print(f"{'=' * 60}\n")
+    for note in getattr(report, "coverage_notes", []):
+        for line in textwrap.wrap(f"Coverage: {note}", width=70):
+            print(f"  {_YELLOW}{line}{_RESET}")
+        print()
 
     print(f"  {_BOLD}Category Scores:{_RESET}")
     cats = [
@@ -1295,8 +1307,8 @@ def main() -> int:
     # ---- Hardened-mode flag (v0.9.1, issue #13)
     scan_parser.add_argument(
         "--no-scanners", action="store_true", default=False,
-        help="Disable all external-binary scanner integrations (Semgrep, "
-             "OpenSSF Scorecard, GitLab native). Sets `CIGUARD_NO_SCANNERS=1` "
+        help="Disable external-binary analysers (zizmor, which ciguard runs "
+             "on GitHub Actions workflows when it is on PATH). Sets `CIGUARD_NO_SCANNERS=1` "
              "so any in-process caller honours it. Use alongside `--offline` "
              "for fully hardened, network-free runs. See README → Network Egress.",
     )
@@ -1368,8 +1380,8 @@ def main() -> int:
     )
     scan_repo_parser.add_argument(
         "--no-scanners", action="store_true", default=False,
-        help="Disable external-binary scanner integrations (Semgrep, "
-             "Scorecard, GitLab native). Sets CIGUARD_NO_SCANNERS=1.",
+        help="Disable external-binary analysers (zizmor, on GitHub Actions "
+             "workflows). Sets CIGUARD_NO_SCANNERS=1.",
     )
     scan_repo_parser.add_argument(
         "--no-ignore-file", action="store_true", default=False,
