@@ -17,6 +17,7 @@ from .. import __version__
 from ..models.jenkinsfile import Jenkinsfile
 from ..models.pipeline import (
     Category,
+    Environment,
     Finding,
     Job as PipelineJob,
     Pipeline,
@@ -194,9 +195,28 @@ class AnalysisEngine:
         # Synthesise a minimal Pipeline shadow so the existing reporter / web
         # layer keep showing a job count and a meaningful "Target:" line.
         # GitHub Actions has no concept of stages, so stages stays empty.
+        #
+        # Jobs are keyed by their YAML id, not their display `name:`. Every
+        # GHA finding location is written against the id (`jobs.<id>...`),
+        # and `needs:` references ids, so the id is the only key under which
+        # the pipeline map can attach findings and draw dependency edges.
+        # `stage=None` because the model's GitLab default ("test") would
+        # otherwise label every GHA job with a stage it does not have.
         synthetic = Pipeline(
             stages=[],
-            jobs=[PipelineJob(name=j.name or j.id) for j in workflow.jobs],
+            jobs=[
+                PipelineJob(
+                    name=j.id,
+                    stage=None,
+                    needs=list(j.needs),
+                    # Carried so the map can flag production targets.
+                    environment=(
+                        Environment(name=j.targets_environment())
+                        if j.targets_environment() else None
+                    ),
+                )
+                for j in workflow.jobs
+            ],
         )
 
         return Report(
@@ -231,9 +251,19 @@ class AnalysisEngine:
         # Synthesise a Pipeline shadow so reporters / web UI keep showing a
         # job-equivalent count. Each Jenkins stage becomes a Pipeline job.
         # Jenkins doesn't have GitLab-style stages, so stages stays empty.
+        # Top-level Jenkins stages run in sequence, so each one depends on
+        # the stage before it: that gives the pipeline map its flow.
+        stage_names = [s.name for s in jf.stages]
         synthetic = Pipeline(
             stages=[],
-            jobs=[PipelineJob(name=s.name) for s in jf.stages],
+            jobs=[
+                PipelineJob(
+                    name=name,
+                    stage=None,
+                    needs=[stage_names[i - 1]] if i > 0 else [],
+                )
+                for i, name in enumerate(stage_names)
+            ],
         )
 
         return Report(

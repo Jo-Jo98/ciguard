@@ -132,6 +132,38 @@ def _job_dependencies(job: Job) -> List[str]:
     return out
 
 
+# GitLab's implicit stage list when a pipeline declares none.
+_GITLAB_DEFAULT_STAGES = [".pre", "build", "test", "deploy", ".post"]
+
+
+def _stage_columns(report: Report) -> Dict[str, int] | None:
+    """Column index per stage for a GitLab pipeline, or None for platforms
+    that have no stages (their layout comes from the dependency graph).
+
+    GitLab runs stages strictly in order, and that order is the pipeline's
+    flow even when no job declares `needs:`. Laying jobs out by dependency
+    depth alone therefore collapses an ordinary stage-based pipeline into
+    one column. Columns follow GitLab's own rules: declared order, `.pre`
+    always first, `.post` always last, and stages with no jobs take no
+    column.
+    """
+    if report.platform != "gitlab-ci":
+        return None
+    declared = list(report.pipeline.stages) or list(_GITLAB_DEFAULT_STAGES)
+    used = [j.stage for j in report.pipeline.jobs if j.stage]
+    if not used:
+        return None
+    middle = [s for s in declared if s not in (".pre", ".post")]
+    # A job naming an undeclared stage is invalid in GitLab; keep it
+    # visible after the declared stages instead of dropping it.
+    for stage in used:
+        if stage not in middle and stage not in (".pre", ".post"):
+            middle.append(stage)
+    ordered = [".pre"] + middle + [".post"]
+    present = [s for s in ordered if s in set(used)]
+    return {stage: index for index, stage in enumerate(present)}
+
+
 # Patterns that identify which job a finding's `location` belongs to.
 # Different rules emit different shapes:
 #
@@ -248,6 +280,7 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
 
     jobs_data: List[Dict[str, Any]] = []
     name_to_id: Dict[str, str] = {}
+    stage_columns = _stage_columns(report)
 
     # Pre-compute the set of job names so location-matching can verify
     # candidate names extracted from `job[...]` / `jobs.<name>` shapes.
@@ -288,6 +321,9 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
             "id": job_id,
             "name": job.name,
             "stage": job.stage,
+            # Stage column (GitLab only). None means "place by dependency
+            # depth", which is what GitHub Actions and Jenkins use.
+            "column": stage_columns.get(job.stage) if stage_columns else None,
             "image": job.image,
             "pin_status": _image_pin_status(job.image),
             "environment": env_name,
@@ -345,6 +381,9 @@ def _to_visual_data(report: Report) -> Dict[str, Any]:
         "meta": {
             "pipeline_name": report.pipeline_name,
             "platform": report.platform,
+            # "stages": columns are GitLab stages, in run order.
+            # "dag": columns are dependency depth (`needs:` / sequence).
+            "layout": "stages" if stage_columns else "dag",
             "scanner_version": report.scanner_version,
             "scan_timestamp": report.scan_timestamp,
             # Reserved per audit-scope.md architecture commitment —
@@ -609,6 +648,9 @@ main { display: flex; flex: 1; min-height: 0; }
 .sev-badge.Medium rect   { fill: var(--med); }
 .sev-badge.Low rect      { fill: var(--low); }
 .sev-badge.Info rect     { fill: var(--info); }
+
+/* ---- Stage-order arrows between stage bands (GitLab layout) ---- */
+.stage-flow path { stroke: var(--border-strong); stroke-width: 1.5; fill: none; }
 
 /* ---- Edges ---- */
 .edge {
@@ -1074,6 +1116,13 @@ _VIEWER_JS = r"""
   }
   for (const j of data.jobs) if (!depth.has(j.id)) depth.set(j.id, 0);
 
+  // GitLab: stages run strictly in order, so the stage is the column even
+  // when no job declares `needs:`. Dependency depth alone would stack an
+  // ordinary stage-based pipeline into a single column.
+  const stageLayout = data.meta.layout === 'stages'
+    && data.jobs.every(j => Number.isInteger(j.column));
+  if (stageLayout) for (const j of data.jobs) depth.set(j.id, j.column);
+
   // Group by column, then optionally by stage within a column
   const columns = {};
   for (const j of data.jobs) {
@@ -1135,9 +1184,26 @@ _VIEWER_JS = r"""
     const w = NODE_W + 32;
     const h = svgH - 24;
     lanes.append('rect').attr('x', x).attr('y', 12).attr('width', w).attr('height', h);
-    lanes.append('text').attr('class', 'swimlane-label')
-      .attr('x', x + 12).attr('y', 32).text(cm.label);
+    // Platforms without stages (GitHub Actions, Jenkins) have no label.
+    if (cm.label !== '—') {
+      lanes.append('text').attr('class', 'swimlane-label')
+        .attr('x', x + 12).attr('y', 32).text(cm.label);
+    }
   });
+
+  // ---- Stage-order arrows (stage layout only) ----
+  // One short arrow in the gap between consecutive stage bands. It states
+  // the run order without drawing an edge for every pair of jobs.
+  if (stageLayout) {
+    const flow = svg.append('g').attr('class', 'stage-flow');
+    for (let d = 0; d < maxDepth; d++) {
+      const bandRight = PAD_X + d * (NODE_W + COL_GAP) + NODE_W + 16;
+      const nextLeft  = PAD_X + (d + 1) * (NODE_W + COL_GAP) - 16;
+      flow.append('path')
+        .attr('d', `M${bandRight + 8},28 L${nextLeft - 8},28`)
+        .attr('marker-end', 'url(#arrowhead)');
+    }
+  }
 
   // ---- Edges ----
   const idToPos = new Map(positioned.map(p => [p.id, p]));
@@ -1761,9 +1827,9 @@ def render(report: Report) -> str:
             '<div class="globals-text">'
             '<strong>Pipeline-level finding'
             f'{plural}</strong>'
-            f'<span class="globals-sub">{globals_count} not attached to any job — '
-            'pipeline-wide config (variables, includes, default image, runner). '
-            'Resolves the gap noted in Slice 14a closeout.</span>'
+            f'<span class="globals-sub">{globals_count} not attached to any job: '
+            'pipeline-wide configuration (triggers, permissions, variables, '
+            'includes, default image, runner).</span>'
             '</div>'
             f'<div class="globals-chips">{"".join(globals_chips)}</div>'
             '<button class="globals-show" id="globals-show" '
