@@ -58,6 +58,8 @@ Found while reproducing fuzz finding [#46](https://github.com/Jo-Jo98/ciguard/is
 - **`python-multipart` 0.0.28 to 0.0.31** in `requirements.txt`, for PYSEC-2026-3036, PYSEC-2026-3037 and PYSEC-2026-3040. `pip-audit --strict` was failing on `main` because of them.
 - **MCP SDK capped below 2** (`mcp>=1.0,<2` in the `[mcp]` extra). The 2.0 SDK renamed `Tool.inputSchema` and removed the `Server.list_tools()` and `call_tool()` decorators the server is built on, so `pip install 'ciguard[mcp]'` gave a server that failed to start, and the test jobs failed on `main`. The cap restores a working server; porting to the 2.x SDK is still to do.
 - **ruff's rule set is now explicit** (`select = ["E4", "E7", "E9", "F"]` in `pyproject.toml`). CI installs the latest ruff, and ruff 0.17 widened the default rule set, which failed the lint job on `main` with no change to the repository. The selection is the set the code has always been checked against.
+- **Landing site deploy repaired: Playwright 1.59.1 to 1.66.1** in `landing/`. GitHub's `ubuntu-latest` runner moved to Ubuntu 26.04, which Playwright 1.59.1 cannot install on, so every deploy of ciguard.dev failed at the browser install step and the site stayed on its May 2026 content.
+- **The landing site now builds on pull requests.** The deploy workflow ran only after a merge to `main`, so the break above went unseen. A pull request that touches the site, the reporters, the rules or the version now runs every step except the deploy. The checkout in that workflow no longer leaves the token in `.git/config`.
 
 ### Documentation
 

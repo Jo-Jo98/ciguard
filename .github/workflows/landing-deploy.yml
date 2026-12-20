@@ -12,6 +12,12 @@ name: Landing page (ciguard.dev) deploy
 # This workflow does NOT gate the rest of the build. The engine's CI
 # / CodeQL / Dogfood / Code Scanning gate are unaffected by changes
 # under `landing/**`.
+#
+# Pull requests that touch the same paths run every step except the
+# deploy. The site build depends on the runner image (Playwright
+# installs system packages), so a build that only ever ran after
+# merge could break without anyone seeing it until the site went
+# stale. A pull request run never publishes and needs no secrets.
 
 on:
   push:
@@ -30,6 +36,15 @@ on:
       # so a version bump must republish the landing page even when
       # nothing under landing/ itself changed.
       - 'pyproject.toml'
+  pull_request:
+    # Keep this list the same as the push list above.
+    paths:
+      - 'landing/**'
+      - '.github/workflows/landing-deploy.yml'
+      - 'src/ciguard/reporter/**'
+      - 'src/ciguard/analyzer/**'
+      - 'src/ciguard/repo_scan.py'
+      - 'pyproject.toml'
   workflow_dispatch:
 
 permissions:
@@ -38,9 +53,12 @@ permissions:
 
 # Only one deploy in flight at a time — last-push-wins so a fast
 # follow-up doesn't deploy a stale dist.
+#
+# Pull request builds get a group per branch instead, so they never
+# queue behind a deploy, and a new push replaces the older build.
 concurrency:
-  group: landing-deploy
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('landing-pr-{0}', github.ref) || 'landing-deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-deploy:
@@ -54,6 +72,10 @@ jobs:
         working-directory: landing
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          # Nothing here pushes to the repo, so the token stays out of
+          # .git/config while pull request code runs.
+          persist-credentials: false
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
         with:
@@ -111,6 +133,8 @@ jobs:
           find dist -type f | sort
 
       - name: Deploy to Cloudflare Pages
+        # Never from a pull request: only main and manual runs publish.
+        if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd  # v3.15.0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
