@@ -533,7 +533,7 @@ Install ciguard into your `pre-commit` chain to scan pipeline files on every com
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/Jo-Jo98/ciguard
-    rev: v0.12.0
+    rev: v0.12.1
     hooks:
       - id: ciguard
 ```
@@ -581,19 +581,19 @@ Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) o
 
 ```bash
 # 1. Verify the image signature (binds the GHCR image to *this* workflow + tag)
-cosign verify ghcr.io/jo-jo98/ciguard:v0.12.0 \
+cosign verify ghcr.io/jo-jo98/ciguard:v0.12.1 \
   --certificate-identity-regexp '^https://github\.com/Jo-Jo98/ciguard/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # 2. Pull and inspect the CycloneDX SBOM attestation
-cosign verify-attestation ghcr.io/jo-jo98/ciguard:v0.12.0 \
+cosign verify-attestation ghcr.io/jo-jo98/ciguard:v0.12.1 \
   --type cyclonedx \
   --certificate-identity-regexp '^https://github\.com/Jo-Jo98/ciguard/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   | jq -r '.payload | @base64d | fromjson | .predicate' > ciguard-cdx.json
 
 # 3. Same for SPDX (regulators / EO 14028 lane prefer this format)
-cosign verify-attestation ghcr.io/jo-jo98/ciguard:v0.12.0 \
+cosign verify-attestation ghcr.io/jo-jo98/ciguard:v0.12.1 \
   --type spdxjson \
   --certificate-identity-regexp '^https://github\.com/Jo-Jo98/ciguard/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \

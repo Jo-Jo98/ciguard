@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-20
+
+**Use this release, not 0.12.0, if you run the container image.** The Python package is the same code as 0.12.0. The change is in the image and in the release process.
+
+### Security
+
+- **The container image no longer contains pip.** The image scan of `ghcr.io/jo-jo98/ciguard:v0.12.0` reports CVE-2025-47273 (High) against `setuptools 70.3.0`. The match comes from pip, which arrives with the `python:3.14-slim` base image: pip vendors `pkg_resources` from that setuptools release and lists it in its bundled parts list (`pip/_vendor/bom.cdx.json`). The module the advisory is about, `setuptools.package_index`, is not in the image, so the flaw is not reachable there, but any scanner run against v0.12.0 will raise it. Nothing installs packages at run time, so the Dockerfile now removes pip and the copy `ensurepip` keeps. Trivy 0.70.0 with the release settings: one High on v0.12.0, none on this image. To add packages, build a new image from a Python base and `pip install ciguard` there.
+
+### Fixed
+
+- **The image scan now runs before anything is published.** `release.yml` scanned the image only after it was pushed to GHCR and after PyPI had published. For 0.12.0 the scan then failed, with the package and image already public, and the GitHub Release page was skipped. That is why v0.12.0 has no release page. The same scan is now a job in `_checks.yml` (`Container image scan (Trivy)`), which both publish jobs wait for and which runs on every pull request. It also checks that the image starts and carries no pip. The scan of the published image stays as a second check.
+
+### Documentation
+
+- CI templates and the README and DEPLOYMENT examples name `0.12.1`. Explainer images rebuilt for the version line.
+
 ## [0.12.0] - 2026-12-20
 
 **Highlights:** detection and grading overhaul for the audit use case. A head-to-head against zizmor 1.33.1 on five workflows (four with textbook weaknesses) showed ciguard grading all five A, including a workflow with a remote-code-execution script injection that scored 100. This change set closes that gap: three new GitHub Actions rules, severity ceilings on the grade, a recalibrated Critical tier, zizmor as an optional second engine, and a pipeline map that draws the flow on all three platforms. Test count: 1004 to 1252.

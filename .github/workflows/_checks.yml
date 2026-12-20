@@ -19,7 +19,8 @@ on:
   workflow_call:
 
 # Default to read-only — every job here is a pure-quality check (test, lint,
-# bandit, pip-audit, regression PoC replays). Closes GHA-IAM-005 self-flag.
+# bandit, pip-audit, image scan, regression PoC replays). Closes GHA-IAM-005
+# self-flag.
 permissions:
   contents: read
 
@@ -86,6 +87,45 @@ jobs:
       # venv breaks the first-run-on-a-new-version (pip-audit fails when
       # ciguard itself is not yet on PyPI for the current dev tag).
       - run: pip-audit --strict -r requirements.txt
+
+  image-scan:
+    name: Container image scan (Trivy)
+    runs-on: ubuntu-latest
+    # Builds the image the way the release does (same Dockerfile, same
+    # floating base tag) and scans it with the settings of the post-publish
+    # scan in release.yml.
+    #
+    # Why here: release.yml only scanned the image after it was pushed, and
+    # after PyPI had published. v0.12.0 went out that way: the scan then
+    # failed on a finding in pip (carried in from the base image), the
+    # package and image were already public, and the GitHub Release page was
+    # skipped. Running the same scan in this workflow puts it in front of
+    # both publish jobs, which `needs: checks`, and on every pull request.
+    # The post-publish scan stays: it checks the image people pull, on both
+    # architectures.
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t ciguard:scan .
+      - name: Image runs, and carries no pip
+        # The Dockerfile removes pip after install. pip brings its own copies
+        # of about twenty libraries, and scanners report their advisories
+        # against the image.
+        run: |
+          docker run --rm ciguard:scan ciguard scan --help > /dev/null
+          docker run --rm ciguard:scan python -c "import ciguard.web.app"
+          docker run --rm ciguard:scan python -c "
+          import importlib.util, sys
+          sys.exit('pip is still in the image' if importlib.util.find_spec('pip') else 0)"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: ciguard:scan
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: "os,library"
 
   regression-cycle1:
     name: Cycle 1 PoC regression
