@@ -32,6 +32,8 @@ from .rules import RULES, _reset_counters
 from .sca.endoflife import EndOfLifeClient
 from .sca.osv import OSVClient
 from .sca_rules import SCA_RULES
+from .script_patterns import mask_registry_passwords
+from .script_scopes import forget as _forget_script_facts
 
 # ---------------------------------------------------------------------------
 # Scoring weights
@@ -127,25 +129,35 @@ class AnalysisEngine:
         optional; when given, analysers that work on the file itself
         (zizmor, for GitHub Actions) can add their findings.
         """
-        if isinstance(target, Workflow):
-            report = self._analyse_workflow(target, pipeline_name)
-        elif isinstance(target, Jenkinsfile):
-            report = self._analyse_jenkinsfile(target, pipeline_name)
-        else:
-            report = self._analyse_pipeline(target, pipeline_name)
-        # SCA rules run for every platform after the platform-specific
-        # rule pass. They may add findings + need to be reflected in the
-        # risk score and summary, so we recompute both.
-        if self.enable_sca:
-            sca_findings = self._run_sca(target)
-            if sca_findings:
-                report.findings.extend(sca_findings)
-                report.risk_score = self._calculate_risk(report.findings)
-                report.summary = self._build_summary(report.findings)
+        try:
+            if isinstance(target, Workflow):
+                report = self._analyse_workflow(target, pipeline_name)
+            elif isinstance(target, Jenkinsfile):
+                report = self._analyse_jenkinsfile(target, pipeline_name)
+            else:
+                report = self._analyse_pipeline(target, pipeline_name)
+            # SCA rules run for every platform after the platform-specific
+            # rule pass. They may add findings + need to be reflected in the
+            # risk score and summary, so we recompute both.
+            if self.enable_sca:
+                sca_findings = self._run_sca(target)
+                if sca_findings:
+                    report.findings.extend(sca_findings)
+                    report.risk_score = self._calculate_risk(report.findings)
+                    report.summary = self._build_summary(report.findings)
+        finally:
+            # The script facts of the target are kept between rules; let
+            # them go with the scan.
+            _forget_script_facts()
 
         report.engines = [f"ciguard {__version__}"]
         if isinstance(target, Workflow):
             self._run_external_gha(report, source_path)
+        # Evidence often is a line of the file. A registry password that
+        # is written out in that line is masked here, for every rule, so
+        # the report does not repeat a credential.
+        for finding in report.findings:
+            finding.evidence = mask_registry_passwords(finding.evidence)
         return report
 
     def _run_external_gha(self, report: Report, source_path: Optional[Path]) -> None:

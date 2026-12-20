@@ -1,0 +1,97 @@
+# A release workflow for GitHub Actions with none of the weaknesses that
+# tests/test_rule_gaps.py adds. ciguard must report nothing on this file.
+name: shop
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: |
+          docker build --pull -t shop:candidate .
+          docker save shop:candidate -o shop-image.tar
+      - name: Hand the image to the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shop-image
+          path: shop-image.tar
+          retention-days: 1
+
+  check:
+    name: Check
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the image from the build job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shop-image
+      - name: Test the site
+        run: |
+          docker load -i shop-image.tar
+          tests/check_site.sh shop:candidate "$GITHUB_SHA"
+      - name: Scan the image
+        run: |
+          docker run --rm -v "$PWD/shop-image.tar:/image.tar:ro" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --quiet --severity HIGH,CRITICAL --exit-code 1 --input /image.tar
+
+  store:
+    name: Store
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Take the image from the build job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shop-image
+      - name: Push the image to the registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker load -i shop-image.tar
+          docker tag shop:candidate "$image:$GITHUB_SHA"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$GITHUB_SHA"
+          docker logout ghcr.io
+
+  release:
+    name: Release
+    needs: store
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Start the stored image on the server
+        env:
+          KNOWN_HOSTS: ${{ vars.SHOP_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh deploy@shop.example.com "docker pull ghcr.io/example/shop:$GITHUB_SHA && docker restart shop"

@@ -157,6 +157,46 @@ NO_DEPENDENCY_SCANNING = Weakness(
     ),
 )
 
+SCAN_NOT_ENFORCED = Weakness(
+    iso=("A.8.8", "A.8.29"),
+    nist=("ID.RA-06", "PR.PS-06"),
+    why=(
+        "A security scan runs, but the pipeline goes on when it fails, so a "
+        "known vulnerability does not stop a release. A.8.8 Management of "
+        "technical vulnerabilities and A.8.29 Security testing in "
+        "development and acceptance. The scan does identify the "
+        "vulnerability; what is missing is the response, so ID.RA-06 risk "
+        "responses are chosen, prioritized, planned and tracked, and "
+        "PR.PS-06 secure development practices are integrated and their "
+        "performance is monitored."
+    ),
+)
+
+TEST_NOT_ENFORCED = Weakness(
+    iso=("A.8.32",),
+    nist=("ID.RA-07", "PR.PS-06"),
+    why=(
+        "A test runs, but the pipeline goes on when it fails, so a change "
+        "that fails its tests can be released. This is a gap in change "
+        "control, not in security testing: A.8.32 Change management, under "
+        "which a change is tested before it goes into use; ID.RA-07 changes "
+        "are managed, assessed and tracked, PR.PS-06. A.8.29 Security "
+        "testing is not cited: an ordinary test is not a security test."
+    ),
+)
+
+MUTABLE_RELEASE_TAG = Weakness(
+    iso=("A.8.32", "A.8.9"),
+    nist=("PR.PS-01", "ID.RA-07"),
+    why=(
+        "An image the pipeline publishes only under a tag that the next "
+        "push moves (`latest`). No tag ties a stored image to a commit, so "
+        "the tag cannot show what is in production or bring it back. A.8.32 "
+        "Change management and A.8.9 Configuration management; PR.PS-01 "
+        "configuration management, ID.RA-07 changes are recorded and tracked."
+    ),
+)
+
 # ---------------------------------------------------------------------------
 # Untrusted input and privileged triggers
 # ---------------------------------------------------------------------------
@@ -216,6 +256,18 @@ PRIVILEGED_CONTAINER = Weakness(
         "A container that can reach the host (privileged mode, the Docker "
         "socket, Docker-in-Docker). A.8.22 and A.8.27; PR.AA-05 least "
         "privilege, PR.IR-01."
+    ),
+)
+
+HOST_NOT_VERIFIED = Weakness(
+    iso=("A.8.5", "A.8.20"),
+    nist=("PR.AA-03", "PR.DS-02"),
+    why=(
+        "A connection to another machine (SSH) that does not check which "
+        "machine answered, so a machine in the path can pose as the server. "
+        "A.8.5 Secure authentication and A.8.20 Networks security; PR.AA-03 "
+        "users, services and hardware are authenticated, PR.DS-02 data in "
+        "transit is protected."
     ),
 )
 
@@ -347,11 +399,15 @@ __all__ = [
     "FETCH_AND_EXECUTE",
     "VULNERABLE_COMPONENT",
     "NO_DEPENDENCY_SCANNING",
+    "SCAN_NOT_ENFORCED",
+    "TEST_NOT_ENFORCED",
+    "MUTABLE_RELEASE_TAG",
     "SCRIPT_INJECTION",
     "PRIVILEGED_TRIGGER",
     "DYNAMIC_PIPELINE_CODE",
     "RUNNER_ISOLATION",
     "PRIVILEGED_CONTAINER",
+    "HOST_NOT_VERIFIED",
     "DEPLOY_GOVERNANCE",
     "ARTIFACT_RETENTION",
     "ARTIFACT_EXPOSURE",

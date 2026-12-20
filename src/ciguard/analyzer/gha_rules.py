@@ -21,6 +21,18 @@ GHA-only rules for the event model (no GitLab analogue):
     GHA-PIPE-003  Script injection via attacker-controlled context
     GHA-PIPE-004  Untrusted code checkout in a privileged workflow
     GHA-PIPE-005  `workflow_run` trigger in use
+
+GHA-only, for how a workflow hands out secrets:
+
+    GHA-IAM-008   Secret given to every job (workflow-level `env:`)
+
+Weaknesses with a rule on all three platforms (the table is in `rules.py`):
+
+    GHA-PIPE-006  Security scan result ignored             (PIPE-005 / JKN-PIPE-002)
+    GHA-PIPE-007  Test result ignored                      (PIPE-006 / JKN-PIPE-003)
+    GHA-PIPE-008  SSH host identity not checked            (PIPE-007 / JKN-PIPE-004)
+    GHA-IAM-007   Registry password on the command line    (IAM-004 / JKN-IAM-002)
+    GHA-ART-001   Image pushed with a mutable tag only     (ART-004 / JKN-ART-001)
 """
 from __future__ import annotations
 
@@ -34,7 +46,7 @@ from ..models.pipeline import (
     Finding,
     Severity,
 )
-from ..models.workflow import Job, Workflow
+from ..models.workflow import Job, Step, Workflow
 from .rules import (
     _DANGEROUS_PATTERNS,
     _SECRET_KEY_RE,
@@ -42,8 +54,22 @@ from .rules import (
     _finding_id,
     _image_is_pinned,
 )
+from . import finding_text as text
+from .sca.image_extractor import MUTABLE_TAGS
+from .script_patterns import (
+    mutable_only,
+    pushed_image_from_ref,
+    split_ref,
+    ssh_host_check_disabled,
+)
+from .script_scopes import ScriptFacts, script_facts
 
 GHARuleFunc = Callable[[Workflow], List[Finding]]
+
+
+def _step_location(job: Job, index: int) -> str:
+    """The location of a step. `script_scopes` gives `run:` lines the same one."""
+    return f"jobs.{job.id}.steps[{index}]"
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +131,31 @@ def rule_gha_pipe_001(wf: Workflow) -> List[Finding]:
                     ),
                     compliance=compliance,
                 ))
+
+    # An image that a `run:` script starts (`docker run aquasec/trivy:latest`)
+    # is the same weakness as one on a `container:` line.
+    for location, img in script_facts(wf).images:
+        if _image_is_pinned(img):
+            continue
+        findings.append(Finding(
+            id=_finding_id("GHA-PIPE-001"),
+            rule_id="GHA-PIPE-001",
+            name="Unpinned Container Image in Script",
+            description=(
+                f"A command in a `run:` script runs or pulls the image "
+                f"`{img}`, which has no digest and no fixed version tag. "
+                "The step runs whatever that name points at on the day."
+            ),
+            severity=Severity.HIGH,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=f"script image: {img}",
+            remediation=(
+                "Pin the image in the command: "
+                f"`{split_ref(img)[0]}@sha256:<digest>`."
+            ),
+            compliance=compliance,
+        ))
 
     return findings
 
@@ -678,11 +729,7 @@ def rule_gha_run_003(wf: Workflow) -> List[Finding]:
     )
 
     for job in wf.jobs:
-        labels: List[str] = []
-        if isinstance(job.runs_on, str):
-            labels = [job.runs_on]
-        elif isinstance(job.runs_on, list):
-            labels = [str(x) for x in job.runs_on]
+        labels: List[str] = job.runner_labels()
 
         if "self-hosted" not in labels:
             continue
@@ -1090,6 +1137,367 @@ def rule_gha_pipe_005(wf: Workflow) -> List[Finding]:
 
 
 # ---------------------------------------------------------------------------
+# GHA-PIPE-006 / GHA-PIPE-007: a scan or test whose failure is ignored
+# ---------------------------------------------------------------------------
+
+# Actions whose job is to stop a workflow when they find something.
+_SCAN_ACTION_RE = re.compile(
+    r"(?:trivy-action|anchore/scan-action|snyk/actions|semgrep|gitleaks|trufflehog|"
+    r"checkov|kics|tfsec|terrascan|gosec|bandit|zizmor|osv-scanner|"
+    r"dependency-review-action|dependency-check)",
+    re.I,
+)
+
+
+def _step_check_kinds(step: Step, location: str, scripts: ScriptFacts) -> set:
+    """Which kinds of check ("scan", "test") a step runs."""
+    kinds = scripts.kinds_at(location)
+    if step.uses and _SCAN_ACTION_RE.search(step.uses):
+        kinds.add("scan")
+    return kinds
+
+
+def _failure_is_read_later(job: Job, index: int) -> bool:
+    """True when a later step of the job reads the outcome of step
+    `index` (`steps.<id>.outcome` or `.conclusion`). The step is let
+    through so that later steps can run, and the job fails afterwards:
+    `continue-on-error` then delays the failure and does not hide it."""
+    step_id = job.steps[index].id
+    if not step_id:
+        return False
+    reads = re.compile(
+        r"steps\s*\.\s*" + re.escape(step_id) + r"\s*\.\s*(?:outcome|conclusion)\b"
+    )
+    return any(
+        reads.search(f"{later.if_condition or ''} {later.run or ''}")
+        for later in job.steps[index + 1:]
+    )
+
+
+def _uploads_sarif(job: Job) -> bool:
+    return any(s.uses and "codeql-action/upload-sarif" in s.uses.lower() for s in job.steps)
+
+
+def _writes_sarif(step: Step) -> bool:
+    text = (step.run or "") + " " + " ".join(str(v) for v in step.with_inputs.values())
+    return "sarif" in text.lower()
+
+
+def _ignored_checks(wf: Workflow, kind: str) -> List[tuple[str, str, str, str]]:
+    """`(location, evidence, how, fix)` for each scan or test (`kind`)
+    whose failure does not stop the workflow. `continue-on-error` counts
+    only when it is the literal `true`; an expression is not known until
+    the run."""
+    out: List[tuple[str, str, str, str]] = []
+    scripts = script_facts(wf)
+    setting = "continue-on-error: true"
+    for job in wf.jobs:
+        job_kinds: set = set()
+        # A scan step that writes SARIF, in a job that uploads SARIF to
+        # GitHub code scanning, is allowed to fail on purpose: the result
+        # is not thrown away, it is handed to code scanning, and the stop
+        # (if there is one) is a branch rule on code-scanning alerts. The
+        # workflow file cannot show whether that rule exists.
+        to_code_scanning = kind == "scan" and _uploads_sarif(job)
+        for i, step in enumerate(job.steps):
+            location = _step_location(job, i)
+            kinds = _step_check_kinds(step, location, scripts)
+            if to_code_scanning and _writes_sarif(step):
+                continue
+            job_kinds |= kinds
+            if kind in kinds and step.ignores_failure() and not _failure_is_read_later(job, i):
+                how, fix = text.by_setting(setting, "step", text.GITHUB)
+                # Two steps of one job can carry the same setting. The
+                # step name tells them apart; `steps[3]` counts from zero.
+                named = f' (step "{step.name}")' if step.name else ""
+                out.append((location, f"{setting}{named}"[:200], how, fix))
+            for _, line, facts in scripts.at(location):
+                for found_kind, mask in facts.masked:
+                    if found_kind == kind:
+                        how, fix = text.by_mask(mask)
+                        out.append((location, line[:200], how, fix))
+        if kind in job_kinds and job.ignores_failure():
+            how, fix = text.by_setting(setting, "job", text.GITHUB)
+            out.append((f"jobs.{job.id}", f"{setting} (job)", how, fix))
+    return out
+
+
+def rule_gha_pipe_006(wf: Workflow) -> List[Finding]:
+    """GHA-PIPE-006: a security scan whose failure does not stop the workflow.
+
+    Not reported: a scan step that writes SARIF in a job that uploads
+    SARIF to code scanning (see `_ignored_checks`)."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.SCAN_NOT_ENFORCED.iso),
+        soc2=["CC7.1", "CC8.1"],
+        nist=list(controls.SCAN_NOT_ENFORCED.nist),
+    )
+    for location, evidence, how, fix in _ignored_checks(wf, "scan"):
+        name, description, remediation = text.ignored_check(
+            "scan", location, how, fix, text.GITHUB,
+        )
+        findings.append(Finding(
+            id=_finding_id("GHA-PIPE-006"),
+            rule_id="GHA-PIPE-006",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+def rule_gha_pipe_007(wf: Workflow) -> List[Finding]:
+    """GHA-PIPE-007: a test whose failure does not stop the workflow."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.TEST_NOT_ENFORCED.iso),
+        soc2=["CC8.1"],
+        nist=list(controls.TEST_NOT_ENFORCED.nist),
+    )
+    for location, evidence, how, fix in _ignored_checks(wf, "test"):
+        name, description, remediation = text.ignored_check(
+            "test", location, how, fix, text.GITHUB,
+        )
+        findings.append(Finding(
+            id=_finding_id("GHA-PIPE-007"),
+            rule_id="GHA-PIPE-007",
+            name=name,
+            description=description,
+            severity=Severity.LOW,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# GHA-PIPE-008: SSH with the host key check turned off
+# ---------------------------------------------------------------------------
+
+def rule_gha_pipe_008(wf: Workflow) -> List[Finding]:
+    """GHA-PIPE-008: SSH with the host key check turned off, in a `run:`
+    script or in an `env:` block."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.HOST_NOT_VERIFIED.iso),
+        soc2=["CC6.6", "CC6.7"],
+        nist=list(controls.HOST_NOT_VERIFIED.nist),
+    )
+
+    def report(location: str, setting: str, evidence: str) -> None:
+        name, description, remediation = text.ssh_no_host_check(setting, text.GITHUB)
+        findings.append(Finding(
+            id=_finding_id("GHA-PIPE-008"),
+            rule_id="GHA-PIPE-008",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=evidence[:200],
+            remediation=remediation,
+            compliance=compliance,
+        ))
+
+    for location, line, facts in script_facts(wf).lines:
+        if facts.ssh_no_host_check:
+            report(location, facts.ssh_no_host_check, line)
+    # The same setting can be given once in an `env:` block and never
+    # appear in a script: `ANSIBLE_HOST_KEY_CHECKING: "False"`, or a
+    # `GIT_SSH_COMMAND` that carries the option.
+    scopes = [("env", wf.env)]
+    for job in wf.jobs:
+        scopes.append((f"jobs.{job.id}.env", job.env))
+        scopes += [(f"{_step_location(job, i)}.env", step.env) for i, step in enumerate(job.steps)]
+    for location, env in scopes:
+        for key, value in (env or {}).items():
+            setting = ssh_host_check_disabled(f"{key}={value}")
+            if setting:
+                report(location, setting, f"{key}: {value}")
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# GHA-IAM-007: Registry password on the command line
+# ---------------------------------------------------------------------------
+
+def rule_gha_iam_007(wf: Workflow) -> List[Finding]:
+    """GHA-IAM-007: registry login with the password as an argument.
+
+    Medium for a password from a secret, Low for the job's own token
+    (`secrets.GITHUB_TOKEN` written in the command), Critical for a
+    password written in the file. A login to a registry on `localhost` is
+    not reported."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.SECRET.iso),
+        soc2=["CC6.1", "CC6.7"],
+        nist=list(controls.SECRET.nist),
+    )
+    for location, _, facts in script_facts(wf).lines:
+        if not facts.password:
+            continue
+        name, severity, description, remediation = text.registry_password(
+            facts.password, text.GITHUB,
+        )
+        findings.append(Finding(
+            id=_finding_id("GHA-IAM-007"),
+            rule_id="GHA-IAM-007",
+            name=name,
+            description=description,
+            severity=severity,
+            category=Category.IDENTITY_ACCESS,
+            location=location,
+            evidence=facts.password.evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# GHA-IAM-008: Secret given to every job
+# ---------------------------------------------------------------------------
+
+_SECRET_REF_RE = re.compile(r"\bsecrets\s*(?:\.\s*|\[\s*['\"])([A-Za-z_][A-Za-z0-9_]*)")
+# `${{ toJSON(secrets) }}`: every secret of the repository at once.
+_ALL_SECRETS_RE = re.compile(r"\$\{\{[^}]*\btoJSON\s*\(\s*secrets\s*\)", re.I)
+
+# Names of keys that stay valid until someone changes them. Short-lived
+# credentials from OpenID Connect replace all of these.
+_LONG_LIVED_CLOUD_KEY_RE = re.compile(
+    r"^(?:AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AZURE_CLIENT_SECRET|AZURE_CREDENTIALS|"
+    r"ARM_CLIENT_SECRET|GOOGLE_CREDENTIALS|GOOGLE_APPLICATION_CREDENTIALS|GCP_SA_KEY|"
+    r"GCP_CREDENTIALS|GCLOUD_SERVICE_KEY|DIGITALOCEAN_ACCESS_TOKEN)$",
+    re.I,
+)
+
+
+def rule_gha_iam_008(wf: Workflow) -> List[Finding]:
+    """GHA-IAM-008: secrets set in the workflow-level `env:` block.
+
+    Workflow-level `env:` reaches every job and every step, including
+    third-party actions. A secret belongs on the step that uses it. One
+    finding for the block, with the names it sets. `GITHUB_TOKEN` is not
+    reported: every job has it already. A workflow with one job is not
+    reported: workflow level and job level are then the same scope."""
+    if len(wf.jobs) < 2:
+        return []
+    keys = [
+        key for key, value in wf.env.items()
+        if _ALL_SECRETS_RE.search(str(value))
+        or any(name != "GITHUB_TOKEN" for name in _SECRET_REF_RE.findall(str(value)))
+    ]
+    if not keys:
+        return []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.PERMISSIONS.iso),
+        soc2=["CC6.1", "CC6.3"],
+        nist=list(controls.PERMISSIONS.nist),
+    )
+    long_lived = [key for key in keys if _LONG_LIVED_CLOUD_KEY_RE.match(key)]
+    listed = ", ".join(f"`{key}`" for key in keys)
+    return [Finding(
+        id=_finding_id("GHA-IAM-008"),
+        rule_id="GHA-IAM-008",
+        name="Secret Given to Every Job",
+        description=(
+            f"The workflow-level `env:` block sets {listed} from secrets, so "
+            f"each of the {len(wf.jobs)} jobs, and each action and tool that "
+            "a job runs, can read them. A job that is taken over (through a "
+            "build script or a third-party action) then holds a secret that "
+            "it never needed."
+            + (" " + ", ".join(f"`{key}`" for key in long_lived)
+               + (" is a long-lived cloud key: it stays" if len(long_lived) == 1
+                  else " are long-lived cloud keys: they stay")
+               + " valid until someone changes it." if long_lived else "")
+        ),
+        severity=Severity.MEDIUM,
+        category=Category.IDENTITY_ACCESS,
+        location="env",
+        evidence=("env: " + ", ".join(keys))[:200],
+        remediation=(
+            "Move each one to the `env:` of the step, or the job, that uses "
+            "it."
+            + (" Better, stop storing the cloud key: use OpenID Connect "
+               "(`permissions: id-token: write` and the cloud provider's "
+               "login action) to get credentials that last for one job."
+               if long_lived else "")
+        ),
+        compliance=compliance,
+    )]
+
+
+# ---------------------------------------------------------------------------
+# GHA-ART-001: Image pushed with a mutable tag only
+# ---------------------------------------------------------------------------
+
+def _action_pushes(wf: Workflow) -> List[tuple]:
+    """Pushes made by `docker/build-push-action`, from its `tags:` input."""
+    out: List[tuple] = []
+    for job in wf.jobs:
+        for i, step in enumerate(job.steps):
+            if not step.uses or "docker/build-push-action" not in step.uses.lower():
+                continue
+            push = step.with_inputs.get("push")
+            pushes = push not in (None, False) and str(push).strip().lower() not in ("", "false")
+            # `outputs: type=registry` pushes too, with no `push: true`.
+            outputs = str(step.with_inputs.get("outputs") or "").replace(" ", "").lower()
+            if not pushes and "type=registry" not in outputs and "push=true" not in outputs:
+                continue
+            tags = step.with_inputs.get("tags")
+            refs = tags if isinstance(tags, list) else re.split(r"[,\n]", str(tags or ""))
+            for ref in refs:
+                ref = "" if ref is None else str(ref).strip()
+                if ref:
+                    out.append((
+                        _step_location(job, i),
+                        f"uses: {step.uses}, tags: {ref}"[:200],
+                        pushed_image_from_ref(ref),
+                    ))
+    return out
+
+
+def rule_gha_art_001(wf: Workflow) -> List[Finding]:
+    """GHA-ART-001: an image that is only ever pushed with a mutable tag."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.MUTABLE_RELEASE_TAG.iso),
+        soc2=["CC8.1"],
+        nist=list(controls.MUTABLE_RELEASE_TAG.nist),
+    )
+    pushes = [
+        (location, line[:200], image)
+        for location, line, facts in script_facts(wf).lines
+        for image in facts.pushes
+    ] + _action_pushes(wf)
+    for location, evidence, image in mutable_only(pushes, MUTABLE_TAGS, wf.env):
+        name, description, remediation = text.mutable_tag_only(image, text.GITHUB)
+        findings.append(Finding(
+            id=_finding_id("GHA-ART-001"),
+            rule_id="GHA-ART-001",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.ARTIFACT_HANDLING,
+            location=location,
+            evidence=evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
 
@@ -1099,12 +1507,18 @@ GHA_RULES: List[GHARuleFunc] = [
     rule_gha_pipe_003,
     rule_gha_pipe_004,
     rule_gha_pipe_005,
+    rule_gha_pipe_006,
+    rule_gha_pipe_007,
+    rule_gha_pipe_008,
     rule_gha_iam_001,
     rule_gha_iam_004,
     rule_gha_iam_005,
     rule_gha_iam_006,
+    rule_gha_iam_007,
+    rule_gha_iam_008,
     rule_gha_run_002,
     rule_gha_run_003,
+    rule_gha_art_001,
     rule_gha_dep_001,
     rule_gha_sc_001,
     rule_gha_sc_002,

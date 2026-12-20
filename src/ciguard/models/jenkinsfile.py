@@ -49,9 +49,20 @@ def assignments) sets `style="scripted-unparseable"` and we bail.
 """
 from __future__ import annotations
 
+import re
 from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
+
+# An `input` step: `input 'Go?'`, `input message: 'Go?'`, `input(id: ...)`,
+# `def answer = input(...)`, `timeout(time: 1) { input ... }`. It has to be
+# the statement itself, at the start of a line: the word inside a string
+# (`echo 'no input (auto)'`) is not a step.
+_INPUT_STEP_RE = re.compile(
+    r"^[ \t]*(?:timeout\s*\([^)\n]*\)\s*\{\s*)?(?:def\s+)?(?:\w+\s*=\s*)?"
+    r"input\s*(?:\(|['\"]|message\s*:|id\s*:)",
+    re.M,
+)
 
 
 class Agent(BaseModel):
@@ -104,10 +115,39 @@ class Stage(BaseModel):
     name: str
     agent: Optional[Agent] = None
     when: Optional[str] = None           # raw text; condition parsing is out of scope
+    input: Optional[str] = None          # raw text of the `input { }` directive
     environment: List[EnvBinding] = Field(default_factory=list)
     steps: List[Step] = Field(default_factory=list)
     post_blocks: Dict[str, List[Step]] = Field(default_factory=dict)
     parallel_stages: List["Stage"] = Field(default_factory=list)
+
+    def waits_for_approval(self) -> bool:
+        """True when a person must answer before this stage's work
+        starts: an `input { }` directive on the stage, or an `input` step
+        that comes before the first step that does work (also inside a
+        `script { }` or `timeout { }` block). An `input` after the work
+        ("was that right?") does not hold the work back, so it does not
+        count. Parallel child stages are not looked at here."""
+        if self.input is not None:
+            return True
+        for step in self.steps:
+            text = step.script if step.kind == "script" else step.raw
+            if step.kind in ("other", "script") and text and _INPUT_STEP_RE.search(text):
+                return True
+            if step.kind in ("sh", "bat", "powershell", "script"):
+                return False  # work has started with no question before it
+        return False
+
+    def asks_for_input(self) -> bool:
+        """True when the stage has an `input` anywhere, before or after
+        its work. The stages that come after it wait for that answer."""
+        if self.input is not None:
+            return True
+        for step in self.steps:
+            text = step.script if step.kind == "script" else step.raw
+            if step.kind in ("other", "script") and text and _INPUT_STEP_RE.search(text):
+                return True
+        return False
 
     def all_step_scripts(self) -> List[str]:
         out: List[str] = []

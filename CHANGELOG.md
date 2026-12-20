@@ -11,6 +11,66 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - One `overrides` entry forces `css-what` to 8.1.0 or later. svgo, which Astro depends on, still asks for css-what 7, and every 7.x release carries three advisories. The site never runs svgo; svgo's output on test SVGs is byte-identical with either version. `landing/README.md` says when to drop the override.
   - Astro 7 needs Node 22.23.4 or later. The deploy workflow now uses Node 24.
 
+### Changed (behaviour: read before upgrading)
+
+Findings, grades and exit codes change for pipelines that scanned clean before. A gate that runs ciguard can change result on upgrade.
+
+- **A Jenkinsfile with a release stage and no approval now gets a High finding** (JKN-DEP-001): exit 1, and a grade of B at best. Jenkins had no deployment rule before.
+- **A registry password written in a pipeline file is now Critical** (IAM-004, GHA-IAM-007, JKN-IAM-002): exit 2, and a grade of D at best.
+- **A GitLab pipeline that sets its image, services or scripts once for all jobs** (top level or `default:`) can get findings it did not have. See "Fixed".
+- **With a baseline file, `--fail-on-new` reports the new findings once.** Run `--update-baseline` after you have read them. The RUN-003 findings whose evidence changed show once as resolved and once as new.
+- **Evidence in every finding now masks a registry password that is written out in full.** A finding that showed such a line gets a new fingerprint.
+
+### Fixed
+
+- **Docker-in-Docker declared for the whole GitLab pipeline was not reported.** RUN-002 read the `services:` of each job only. A `docker:dind` service declared once, at the top level or under `default:`, applies to every job and was reported by no rule. It is now reported once, at `global.services`. A job-level service is reported as before, with the same location and evidence.
+- **No rule read what a GitLab pipeline sets for every job.** The same fault applied to every pipeline-wide setting, because the parser keeps those apart from the jobs and never read `default:` at all. ciguard now reads:
+  - `default: image:` and `default: services:` (PIPE-001, RUN-002). The top-level spellings were read before.
+  - A pipeline-wide `before_script` or `after_script`, in either spelling (PIPE-003, IAM-002, SC-001, RUN-002, and the new script rules). A `curl | bash` that every job inherits was not reported. It is reported once, at `global.before_script` or `global.after_script`. ART-003 and SC-003 now count a checksum or a scanner there, so a pipeline that runs one for every job no longer gets those findings.
+  - The pipeline-wide image, in the end-of-life and digest rules (SCA-EOL, SCA-EOS, SCA-PIN). They read an attribute that the model never had, so that image was never examined.
+  - `default: tags:` (RUN-003). A deploy job that got dedicated runners from `default:` was reported as untagged. When the default tags are shared runners, the sensitive jobs that inherit them are reported, with `(from default: tags)` in the evidence.
+- **`image: $SOME_IMAGE` was reported as unpinned whatever the variable held.** PIPE-001 now reads the variable from `variables:` (job first, then pipeline) and judges the image it stands for. A variable that the file does not define is set in project or group settings; the file does not say which image runs, so nothing is reported.
+- **A valid GitHub Actions workflow could be unreadable to ciguard.** The model took a boolean, a number or text where GitHub also takes another type or an expression, and one such line made the scan end with a validation error (exit 1, no report). All of these now parse: `if: false` and `if: true`, `continue-on-error: ${{ matrix.experimental }}`, `timeout-minutes: ${{ ... }}` or a fraction, `strategy: ${{ fromJSON(...) }}`, `runs-on:` with a `group:`, and a number as a job or step `name:`. GHA-RUN-003 reads the labels of the `group:` form.
+- **The pin findings named an image that could not be pulled.** SCA-PIN-001 and SCA-PIN-002 wrote `trivy` for `aquasec/trivy:latest` in their text and in the `docker pull` command they suggest. They now write the full repository name.
+
+### Added
+
+- **Five weaknesses, each with a rule on every platform.** Each rule has the next free number of its family on its platform, so one weakness has a different number on each. The wording is shared (`analyzer/finding_text.py`) and is built from what was matched: a finding names the setting or the command it shows as evidence, and its advice says to remove that one.
+
+  | Weakness | GitLab CI | GitHub Actions | Jenkins | Severity |
+  |---|---|---|---|---|
+  | A security scan that cannot stop the pipeline | PIPE-005 | GHA-PIPE-006 | JKN-PIPE-002 | Medium |
+  | A test that cannot stop the pipeline | PIPE-006 | GHA-PIPE-007 | JKN-PIPE-003 | Low |
+  | SSH with the host key check turned off | PIPE-007 | GHA-PIPE-008 | JKN-PIPE-004 | Medium |
+  | Registry password as a command-line argument | IAM-004 | GHA-IAM-007 | JKN-IAM-002 | Medium |
+  | Image pushed with a mutable tag only (such as `latest`) | ART-004 | GHA-ART-001 | JKN-ART-001 | Medium |
+
+  - **Scan or test that cannot stop the pipeline.** Reported for `allow_failure: true` on a GitLab job (or on every one of its `rules:`), `continue-on-error: true` on a GitHub Actions step or job, a shell line that throws the exit status away (`trivy image app || true`), and a scanner told to pass whatever it finds (`--soft-fail`, `--exit-zero`, `--exit-code 0`). Not reported: a GitHub Actions step whose outcome a later step reads (`steps.<id>.outcome`), because the failure is then delayed and not hidden. A GitLab job counts as a scan when its script runs a known scanner, or when its name is a scanner or a kind of scan (`container_scanning`, `scan_image`); the finding says which.
+  - **SSH host key check.** `StrictHostKeyChecking=no` in a script, the same setting in a variable block (`ANSIBLE_HOST_KEY_CHECKING`, a `GIT_SSH_COMMAND` that carries the option), and `allowAnyHosts = true` of the Jenkins SSH Steps plugin.
+  - **Registry password.** Medium for a password from a variable or secret. Low for the job's own token (`$CI_JOB_TOKEN`, `$CI_REGISTRY_PASSWORD`, `secrets.GITHUB_TOKEN`), which stops working when the job ends. Critical when the password itself is written in the file; the advice then starts with "Change the password now". `--password-stdin`, and a login to a registry on `localhost`, are not reported.
+  - **Mutable tag only.** One finding for each image repository that is never pushed under a tag of its own. A tag held in a variable that the file sets (`TAG: latest`) is read.
+- **RUN-004, Docker-in-Docker with TLS turned off** (GitLab CI, Medium). `DOCKER_TLS_CERTDIR: ""` under `variables:` or on the service itself, `command: ["--tls=false"]` on the service, or a `DOCKER_HOST` on port 2375, beside a `docker:dind` service. A job that sets TLS back on for itself is not reported.
+- **GHA-IAM-008, secret given to every job** (Medium). Secrets set in the workflow-level `env:` block of a workflow with more than one job, also through `toJSON(secrets)`. One finding for the block, with the names. For a long-lived cloud key (`AWS_SECRET_ACCESS_KEY` and similar) the advice is OpenID Connect. `GITHUB_TOKEN` is not reported.
+- **JKN-DEP-001, release stage without approval** (High). A stage named as a release (`Deploy`, `Release`, `Promote`, `Production`) with no `input` before its work: on the stage, before the first step that does work, or in an earlier stage. The finding says when the stage has no `when` condition either. Not reported: a stage named for another place (`Deploy to staging`), a stage named for a store (`Deploy to Nexus`), and a stage whose work is to publish a package (`mvn deploy`, `npm publish`).
+- **Images that a script runs are now checked like images on an `image:` line.** `docker run node:16 npm test` gets the end-of-life rules, and `docker run aquasec/trivy:latest` gets the pin rules (PIPE-001, GHA-PIPE-001, JKN-PIPE-001, SCA-PIN-001, SCA-PIN-002), on all three platforms. Both findings on one command show the same evidence. An image the pipeline builds itself (`docker build -t`, `docker tag`, `docker/build-push-action`), or one named through a variable, is not judged.
+- **Every finding's evidence masks a registry password written out in full**, whichever rule reports the line. A password given to `sshpass -p` or to a `--creds` option is masked too. Other secrets in a script line are not masked.
+
+Limits of the new rules, so that their silence is not read as a pass:
+
+- They read the shell that is in the pipeline file. A command inside a quoted string that runs on another machine (`ssh host "docker run ..."`), inside a script the pipeline calls, or in Jenkins Groovy (`docker.build().push('latest')`) is not read. A shell line over 16,384 characters is left out.
+- **Scans.** Not seen: a scanner that passes by default (Trivy exits 0 unless `--exit-code 1` is given), a pipe that hides the exit status (`trivy ... | tee out.txt` with no `pipefail`), `set +e`, and Jenkins `catchError`, `warnError`, `returnStatus: true` and `try`/`catch`. A scanner ciguard does not know is not seen.
+- **Scan results handed on.** A GitHub Actions scan step that writes SARIF, in a job that uploads SARIF to code scanning, is not reported. Neither is a GitLab job that hands a security report to GitLab (`artifacts: reports: container_scanning:` and the like). The result is not thrown away, and the file cannot show whether a branch rule or an approval policy then stops a merge.
+- `continue-on-error:` set by an expression is not reported: its value is not known until the run.
+- **SSH.** `ssh-keyscan` and `StrictHostKeyChecking=accept-new` are not reported. On a runner that starts empty each time they accept whichever machine answers, which is no check; on a runner that keeps its files they are a check after the first run. The file does not say which.
+- **JKN-DEP-001** goes by the stage name and reads the Jenkinsfile only. A release stage with an unusual name is not seen, and an approval held outside the file (who may start the job, a change ticket) is not seen either; the finding text says so. An `input` with no `submitter` counts as an approval.
+- **Variables.** A tag, an image or an SSH setting held in a variable is read only when the file itself sets that variable for the whole pipeline.
+- **Images built outside a script line.** An image made by `docker compose build` or `docker buildx bake` and then run by name is read as a registry image.
+- **Scripted Jenkins pipelines.** Groovy `if` conditions are not read, and statements between two stages are read for an `input` only.
+
+Checked against real pipelines: the 17 public GitLab CI files and 14 public Jenkinsfiles of the validation corpus, scanned before and after with SCA off. GitLab: 12 new findings (5 PIPE-006, 4 IAM-004, 3 RUN-004), no new High, no grade change; 5 RUN-003 findings changed evidence. Jenkins: no new finding.
+
+Rule counts: GitLab CI 19 to 25, GitHub Actions 15 to 21, Jenkins 7 to 13, 67 with the SCA rules. Four entries added to the compliance mapping (`SCAN_NOT_ENFORCED`, `TEST_NOT_ENFORCED`, `MUTABLE_RELEASE_TAG`, `HOST_NOT_VERIFIED`); each says in `compliance.py` which controls it cites and why. Scan time is unchanged on ordinary files (a 500-job pipeline: 197 ms before, 203 ms after): each shell line is tokenised once for all rules. Files of 1 to 5 MB written to be costly (expressions and command substitutions that are never closed, a line continued for ever, one line of 5 MB) scan in the time they take on 0.12.1. Test count: 1263 to 1597.
+
 ### Dependencies and CI
 
 - **PyPI is now the last publish step of a release.** The package was uploaded beside the container build, so a failure in the image steps left a release half published, as happened with 0.12.0. A version on PyPI cannot be replaced; a GHCR tag can. The `pypi` job now waits for the image to build, be signed and pass its scan.

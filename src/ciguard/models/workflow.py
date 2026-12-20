@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 class Step(BaseModel):
     """A single step inside a job. Either `run` (shell) or `uses` (action ref)."""
+    id: Optional[str] = None               # `id:`, used by later steps as `steps.<id>`
     name: Optional[str] = None
     run: Optional[str] = None              # shell script body
     uses: Optional[str] = None             # action reference, e.g. "actions/checkout@v4"
@@ -29,9 +30,16 @@ class Step(BaseModel):
     if_condition: Optional[str] = Field(default=None, alias="if")
     shell: Optional[str] = None
     working_directory: Optional[str] = Field(default=None, alias="working-directory")
-    continue_on_error: Optional[bool] = Field(default=None, alias="continue-on-error")
+    # A boolean, or an expression that gives one: `${{ matrix.experimental }}`.
+    continue_on_error: Optional[Union[bool, str]] = Field(default=None, alias="continue-on-error")
 
     model_config = {"populate_by_name": True, "extra": "ignore"}
+
+    def ignores_failure(self) -> bool:
+        """True when the file says outright that a failure of this step
+        does not fail the job. An expression is not counted: its value is
+        not known until the run."""
+        return self.continue_on_error is True
 
     def is_action(self) -> bool:
         return self.uses is not None
@@ -62,7 +70,8 @@ class Job(BaseModel):
     """A GitHub Actions job. Contains steps; runs on a runner."""
     id: str                                # the YAML key (jobs.<id>)
     name: Optional[str] = None             # optional display name
-    runs_on: Union[str, List[str]] = Field(default="ubuntu-latest", alias="runs-on")
+    # A label, a list of labels, or `{group: ..., labels: [...]}`.
+    runs_on: Union[str, List[str], Dict[str, Any]] = Field(default="ubuntu-latest", alias="runs-on")
     needs: List[str] = Field(default_factory=list)
     if_condition: Optional[str] = Field(default=None, alias="if")
     permissions: Optional[Union[str, Dict[str, str]]] = None
@@ -71,9 +80,10 @@ class Job(BaseModel):
     steps: List[Step] = Field(default_factory=list)
     container: Optional[Union[str, Dict[str, Any]]] = None
     services: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
-    strategy: Optional[Dict[str, Any]] = None
-    timeout_minutes: Optional[int] = Field(default=None, alias="timeout-minutes")
-    continue_on_error: Optional[bool] = Field(default=None, alias="continue-on-error")
+    # These three take a literal or an expression (`${{ fromJSON(...) }}`).
+    strategy: Optional[Union[Dict[str, Any], str]] = None
+    timeout_minutes: Optional[Union[int, float, str]] = Field(default=None, alias="timeout-minutes")
+    continue_on_error: Optional[Union[bool, str]] = Field(default=None, alias="continue-on-error")
     uses: Optional[str] = None             # reusable workflow reference
     secrets: Optional[Union[str, Dict[str, Any]]] = None
 
@@ -82,6 +92,32 @@ class Job(BaseModel):
     def is_reusable_workflow_call(self) -> bool:
         """True if this job calls a reusable workflow (jobs.<id>.uses)."""
         return self.uses is not None
+
+    def ignores_failure(self) -> bool:
+        """True when the file says outright that a failure of this job
+        does not fail the workflow run. An expression is not counted."""
+        return self.continue_on_error is True
+
+    def runner_labels(self) -> List[str]:
+        """The runner labels of `runs-on`, whichever form it is written
+        in. A runner group counts as a label: it narrows where the job
+        can run."""
+        if isinstance(self.runs_on, str):
+            return [self.runs_on]
+        if isinstance(self.runs_on, list):
+            return [str(x) for x in self.runs_on]
+        if isinstance(self.runs_on, dict):
+            labels = self.runs_on.get("labels") or []
+            if isinstance(labels, str):
+                out = [labels]
+            elif isinstance(labels, list):
+                out = [str(x) for x in labels]
+            else:
+                out = [str(labels)]
+            if self.runs_on.get("group"):
+                out.append(f"group:{self.runs_on['group']}")
+            return out
+        return []
 
     def all_run_lines(self) -> List[str]:
         """Flatten every shell-step line in the job."""

@@ -1,0 +1,58 @@
+# A release pipeline for GitLab CI with none of the weaknesses that
+# tests/test_rule_gaps.py adds. ciguard must report nothing on this file.
+default:
+  image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+  tags: [platform-build]
+
+stages:
+  - build
+  - check
+  - store
+  - release
+
+variables:
+  IMAGE: registry.example.com/shop/web
+
+build_image:
+  stage: build
+  script:
+    - buildah build --tag "$IMAGE:$CI_COMMIT_SHA" .
+    - buildah push "$IMAGE:$CI_COMMIT_SHA" oci-archive:shop-image.tar
+    - sha256sum shop-image.tar > shop-image.tar.sha256
+  artifacts:
+    paths:
+      - shop-image.tar
+      - shop-image.tar.sha256
+    expire_in: 1 day
+
+unit_tests:
+  stage: check
+  script:
+    - sha256sum -c shop-image.tar.sha256
+    - ./tests/check_site.sh shop-image.tar
+
+scan_image:
+  stage: check
+  image: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  script:
+    - trivy image --exit-code 1 --severity HIGH,CRITICAL --input shop-image.tar
+
+store_image:
+  stage: store
+  script:
+    - sha256sum -c shop-image.tar.sha256
+    - echo "$REGISTRY_PASSWORD" | buildah login --username ci --password-stdin registry.example.com
+    - buildah push oci-archive:shop-image.tar "$IMAGE:$CI_COMMIT_SHA"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+release_production:
+  stage: release
+  tags: [platform-deploy]
+  environment:
+    name: production
+  script:
+    - ssh deploy@shop.example.com "docker pull $IMAGE:$CI_COMMIT_SHA && docker restart shop"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual

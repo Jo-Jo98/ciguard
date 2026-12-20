@@ -92,8 +92,8 @@ Exit codes: `0` clean, `2` critical findings, `1` error.
 
 ## Features
 
-- **Three platforms** — GitLab CI (19 rules), GitHub Actions (15 rules covering supply-chain, IAM, runner, deploy-governance, plus the GHA event-model risks: script injection through attacker-controlled contexts, checkout of untrusted pull-request code in privileged workflows, `pull_request_target` and `workflow_run` triggers, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (6 rules: unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks). Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
-- **49 deterministic security rules** across 6 categories
+- **Three platforms:** GitLab CI (25 rules), GitHub Actions (21 rules covering supply-chain, IAM, runner, deploy-governance, plus the GHA event-model risks: script injection through attacker-controlled contexts, checkout of untrusted pull-request code in privileged workflows, `pull_request_target` and `workflow_run` triggers, token-theft windows, `secrets: inherit` to unpinned reusable workflows, bare self-hosted runners), and Jenkins Declarative Pipelines (13 rules, including unpinned docker agents, hardcoded secrets, unconstrained `agent any`, privileged docker args, dangerous shell patterns, dynamic Groovy `script {}` blocks, shared-library delegation, release stages with no approval before them). Five weaknesses have a rule on every platform (for example PIPE-005, GHA-PIPE-006 and JKN-PIPE-002): a security scan or a test whose failure does not stop the pipeline, SSH with the host key check turned off, a registry password on the command line, and an image pushed with a mutable tag only (such as `latest`). Images that a script runs (`docker run node:16`) get the same pin and end-of-life checks as an `image:` line. Format auto-detected by filename / content sniff / YAML shape; `--platform` override available.
+- **67 deterministic security rules** across 6 categories
   (Pipeline Integrity, Identity & Access, Runner Security, Artifact Handling, Deployment Governance, Supply Chain),
   including a cross-platform pin-discipline family (`SCA-PIN-001/002/004`) covering digest pinning, mutable-tag detection, and Helm chart version pinning
 - **Policy engine** — 17 built-in organisational policies (7 GitLab CI + 6 GitHub Actions + 4 Jenkins) plus custom YAML policies. Each built-in declares the platforms it applies to; the evaluator filters automatically.
@@ -305,6 +305,10 @@ References are set by weakness, not by rule, so the same weakness cites the same
 | Runner shared across trust levels | A.8.22, A.8.31 | PR.IR-01, PR.PS-01 |
 | Container that can reach the host | A.8.22, A.8.27 | PR.AA-05, PR.IR-01 |
 | Deployment with no approval gate | A.8.32 | ID.RA-07, PR.AA-05 |
+| Security scan that cannot stop the pipeline | A.8.8, A.8.29 | ID.RA-06, PR.PS-06 |
+| Test that cannot stop the pipeline | A.8.32 | ID.RA-07, PR.PS-06 |
+| Image published under a movable tag only | A.8.32, A.8.9 | PR.PS-01, ID.RA-07 |
+| Connection that does not check the server's identity | A.8.5, A.8.20 | PR.AA-03, PR.DS-02 |
 | Artifacts kept with no expiry | A.8.10 | ID.AM-08 |
 | Artifact path too broad | A.8.12 | PR.DS-01 |
 | Artifacts with no integrity check | A.8.24 | PR.DS-01 |

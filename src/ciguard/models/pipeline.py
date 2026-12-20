@@ -67,6 +67,11 @@ class Job(BaseModel):
     stage: Optional[str] = "test"
     image: Optional[str] = None
     services: List[str] = Field(default_factory=list)
+    # Variables set on the services themselves (`services: - name: ...
+    # variables: {...}`), and their `command:` / `entrypoint:` words, all
+    # services together.
+    service_variables: Dict[str, str] = Field(default_factory=dict)
+    service_args: List[str] = Field(default_factory=list)
     script: List[str] = Field(default_factory=list)
     before_script: List[str] = Field(default_factory=list)
     after_script: List[str] = Field(default_factory=list)
@@ -157,12 +162,40 @@ class Pipeline(BaseModel):
     variables: Dict[str, str] = Field(default_factory=dict)
     image: Optional[str] = None
     services: List[str] = Field(default_factory=list)
+    service_variables: Dict[str, str] = Field(default_factory=dict)
+    service_args: List[str] = Field(default_factory=list)
     before_script: List[str] = Field(default_factory=list)
     after_script: List[str] = Field(default_factory=list)
     cache: Optional[Any] = None
     includes: List[Dict[str, Any]] = Field(default_factory=list)
     default: Dict[str, Any] = Field(default_factory=dict)
     workflow: Optional[Dict[str, Any]] = None
+
+    def default_tags(self) -> List[str]:
+        """Runner tags from `default: tags:`. A job with no `tags:` of its
+        own runs with these."""
+        tags = self.default.get("tags") if isinstance(self.default, dict) else None
+        if isinstance(tags, str):
+            return [tags]
+        if isinstance(tags, list):
+            return [str(t) for t in tags]
+        return []
+
+    def script_scopes(self) -> List[tuple[str, List[str]]]:
+        """Every place this pipeline holds shell, as `(location, lines)`:
+        the pipeline-wide `before_script` and `after_script` (top level or
+        under `default:`), then each job.
+
+        Rules that read scripts go through this, so shell that every job
+        inherits is examined once, at its own location, and is not missed
+        because no job repeats it."""
+        scopes: List[tuple[str, List[str]]] = []
+        if self.before_script:
+            scopes.append(("global.before_script", list(self.before_script)))
+        if self.after_script:
+            scopes.append(("global.after_script", list(self.after_script)))
+        scopes.extend((job.name, job.all_scripts()) for job in self.jobs)
+        return scopes
 
     def get_deploy_jobs(self) -> List[Job]:
         return [j for j in self.jobs if j.is_deploy_job()]

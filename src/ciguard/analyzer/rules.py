@@ -11,6 +11,25 @@ Rule IDs follow the pattern: {CATEGORY_PREFIX}-{NNN}
   ART   = Artifact Handling
   DEP   = Deployment Governance
   SC    = Supply Chain
+
+A new rule takes the next free number of its family on its platform. The
+number says nothing else: one weakness can have a different number on each
+platform. These five have a rule on all three (the checks themselves are
+shared, in `script_patterns.py`):
+
+    Security scan result ignored            PIPE-005   GHA-PIPE-006   JKN-PIPE-002
+    Test result ignored                     PIPE-006   GHA-PIPE-007   JKN-PIPE-003
+    SSH host identity not checked           PIPE-007   GHA-PIPE-008   JKN-PIPE-004
+    Registry password on the command line   IAM-004    GHA-IAM-007    JKN-IAM-002
+    Image pushed with a mutable tag only    ART-004    GHA-ART-001    JKN-ART-001
+
+Pipeline-wide settings: GitLab lets `image`, `services`, `before_script`
+and `after_script` be set once for every job, at the top level or under
+`default:`. The parser puts those in `pipeline.image`, `pipeline.services`
+and so on, and does not copy them into each job. A rule that reads a job
+must therefore read the pipeline-wide value too. `Pipeline.script_scopes()`
+gives both for scripts; rules report a pipeline-wide setting once, at a
+`global.*` location, and not once for each job that inherits it.
 """
 from __future__ import annotations
 
@@ -26,6 +45,10 @@ from ..models.pipeline import (
     Pipeline,
     Severity,
 )
+from . import finding_text as text
+from .sca.image_extractor import MUTABLE_TAGS
+from .script_patterns import mutable_only, split_ref, ssh_host_check_disabled
+from .script_scopes import script_facts
 
 # Type alias for rule functions
 RuleFunc = Callable[[Pipeline], List[Finding]]
@@ -60,6 +83,31 @@ def _image_is_pinned(image: str) -> bool:
         return False  # bare name, implicitly :latest
     tag = image.split(":")[-1]
     return tag != "latest"
+
+
+_WHOLE_VARIABLE_RE = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
+
+
+def _resolve_image(image: str, *variable_maps: dict) -> Optional[str]:
+    """The image that `image: $SOME_IMAGE` stands for.
+
+    When the whole value is one variable, the file may define it under
+    `variables:` (job first, then pipeline). The defined value is returned
+    so the pin check judges the real image. None means the variable is
+    not defined in the file: it is set in project or group settings, and
+    the file does not say which image runs. A value that is not just a
+    variable is returned as written."""
+    current = str(image).strip()
+    for _ in range(5):  # a variable can point at another variable
+        match = _WHOLE_VARIABLE_RE.match(current)
+        if not match:
+            return current
+        name = match.group(1)
+        value = next((m[name] for m in variable_maps if m.get(name)), None)
+        if value is None:
+            return None
+        current = str(value).strip()
+    return None
 
 
 # Secret detection patterns — key names that suggest sensitive values.
@@ -104,6 +152,114 @@ _DANGEROUS_PATTERNS: list[tuple[re.Pattern, str]] = [
 ]
 
 
+# A job that is a security scan or a test, going by its name. The script is
+# looked at first; the name covers jobs that call a wrapper script or a
+# template. A name counts only when it names a scanner or a kind of scan:
+# `scan_image`, `container_scanning`, `semgrep-sast`. `audit-log-export`,
+# `security-notify` and `license-scan` do not say that a security scan runs.
+_SCAN_JOB_NAME_RE = re.compile(
+    r"(?:^|[^a-z0-9])(?:"
+    r"sast|dast|secret[-_ ]?detection|trivy|grype|snyk|semgrep|gitleaks|trufflehog|"
+    r"checkov|kics|tfsec|bandit|gosec|"
+    r"(?:image|container|vuln\w*|security|secrets?|dependency|dependencies|deps|code)"
+    r"[-_ ]?(?:scan|scanning|check)|"
+    r"scan[-_ ](?:image|container|vuln\w*|secrets?|dependencies|deps|code)|"
+    r"(?:npm|pip|yarn|cargo|bundle|composer|dependency)[-_ ]?audit"
+    r")(?:[^a-z0-9]|$)",
+    re.I,
+)
+# `integration` alone is not here: `deploy-integration` names a place.
+_TEST_JOB_NAME_RE = re.compile(r"(?:^|[^a-z0-9])(?:e2e|tests?|specs?)(?:[^a-z0-9]|$)", re.I)
+# A job that deploys to a place called "test" is not a test job.
+_DEPLOY_JOB_NAME_RE = re.compile(
+    r"(?:^|[^a-z0-9])(?:deploy\w*|release\w*|publish\w*|promote\w*)(?:[^a-z0-9]|$)", re.I,
+)
+
+# `artifacts: reports:` keys that hand a scan result to GitLab.
+_SECURITY_REPORT_KEYS = frozenset({
+    "sast", "dast", "dependency_scanning", "container_scanning", "secret_detection",
+    "api_fuzzing", "coverage_fuzzing",
+})
+
+
+def _job_check_kind(job: Job, kinds: set) -> tuple[Optional[str], bool]:
+    """`(kind, by_name)`. `kind` is what this job is there to check:
+    "scan", "test" or None. `kinds` is what its script lines were found to
+    run. `by_name` is True when no known tool was found in the script and
+    the kind comes from the job name alone; the finding text then says so.
+
+    The name is not used for a hidden job (`.test-template`): it is a
+    template, and its name says less than a job's."""
+    if "scan" in kinds:
+        return "scan", False
+    if "test" in kinds:
+        return "test", False
+    if job.name.startswith("."):
+        return None, False
+    if _SCAN_JOB_NAME_RE.search(job.name):
+        return "scan", True
+    if _TEST_JOB_NAME_RE.search(job.name) and not _DEPLOY_JOB_NAME_RE.search(job.name):
+        return "test", True
+    return None, False
+
+
+def _job_allows_failure(job: Job) -> Optional[tuple[str, str]]:
+    """`(evidence, where)` for the setting that lets the pipeline go on
+    whenever this job fails, or None.
+
+    Not counted: `allow_failure: {exit_codes: [...]}`, which names the
+    exit codes that are accepted and is a decision about those codes; and
+    `allow_failure: true` on some `rules:` entries only, which lets the
+    job fail in some pipelines (a merge request, say) and not in others."""
+    if job.allow_failure is True:
+        return "allow_failure: true", "job"
+    rules = job.rules if isinstance(job.rules, list) else []
+    live = [r for r in rules if isinstance(r, dict) and r.get("when") != "never"]
+    if live and all(r.get("allow_failure") is True for r in live):
+        return "rules: allow_failure: true", "rules of the job"
+    return None
+
+
+def _result_goes_to_gitlab(job: Job) -> bool:
+    """True when the job hands a security report to GitLab (`artifacts:
+    reports: container_scanning:` and the like). Such a job is allowed to
+    fail on purpose, as in GitLab's own scan templates: the result is not
+    thrown away, it goes to the merge request and the security dashboard,
+    and the stop (if there is one) is an approval policy there. The
+    pipeline file cannot show whether that policy exists."""
+    reports = job.artifacts.reports if job.artifacts else None
+    return isinstance(reports, dict) and any(key in _SECURITY_REPORT_KEYS for key in reports)
+
+
+def _ignored_checks(pipeline: Pipeline, kind: str) -> List[tuple[str, str, str, str, bool]]:
+    """`(location, evidence, how, fix, by_name)` for each scan or test
+    (`kind`) whose failure does not stop the pipeline. Shared by PIPE-005
+    and PIPE-006."""
+    out: List[tuple[str, str, str, str, bool]] = []
+    scripts = script_facts(pipeline)
+    handed_over = (
+        {job.name for job in pipeline.jobs if _result_goes_to_gitlab(job)}
+        if kind == "scan" else set()
+    )
+    for job in pipeline.jobs:
+        allowed = _job_allows_failure(job)
+        if not allowed or job.name in handed_over:
+            continue
+        found_kind, by_name = _job_check_kind(job, scripts.kinds_at(job.name))
+        if found_kind == kind:
+            evidence, where = allowed
+            how, fix = text.by_setting("allow_failure: true", where, text.GITLAB)
+            out.append((job.name, evidence, how, fix, by_name))
+    for location, line, facts in scripts.lines:
+        if location in handed_over:
+            continue
+        for found_kind, mask in facts.masked:
+            if found_kind == kind:
+                how, fix = text.by_mask(mask)
+                out.append((location, line[:200], how, fix, False))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # PIPE — Pipeline Integrity
 # ---------------------------------------------------------------------------
@@ -117,34 +273,73 @@ def rule_pipe_001(pipeline: Pipeline) -> List[Finding]:
         nist=list(controls.UNPINNED_IMAGE.nist),
     )
 
-    def check(image: Optional[str], location: str) -> None:
-        if image and not _image_is_pinned(image):
+    def check(
+        image: Optional[str], location: str, where: str = "image",
+        job_variables: Optional[dict] = None,
+    ) -> None:
+        if not image:
+            return
+        # `image: $BUILD_IMAGE`: judge the image the variable stands for,
+        # and say nothing when the file does not define it.
+        resolved = _resolve_image(image, job_variables or {}, pipeline.variables)
+        if resolved is None or _image_is_pinned(resolved):
+            return
+        if where == "script image":
+            # The job's own `image:` can be pinned while a command in its
+            # script runs another image that is not. Say which one.
             findings.append(Finding(
                 id=_finding_id("PIPE-001"),
                 rule_id="PIPE-001",
-                name="Unpinned Docker Image",
+                name="Unpinned Docker Image in Script",
                 description=(
-                    "Docker images without a pinned digest or specific version tag "
-                    "can be silently replaced by a malicious actor with registry "
-                    "write access, enabling supply chain compromise."
+                    f"A command in the script runs or pulls the image "
+                    f"`{image}`, which has no digest and no fixed version "
+                    "tag. The job runs whatever that name points at on the "
+                    "day. This is the image named in the command, not the "
+                    "`image:` of the job."
                 ),
                 severity=Severity.HIGH,
                 category=Category.PIPELINE_INTEGRITY,
                 location=location,
-                evidence=f"image: {image}",
+                evidence=f"{where}: {image}",
                 remediation=(
-                    f"Pin the image to a specific digest: "
-                    f"`{image.split(':')[0]}@sha256:<digest>` "
-                    "or at minimum a fixed version tag (e.g. `node:20.11.0-alpine`)."
+                    "Pin the image in the command: "
+                    f"`{split_ref(image)[0]}@sha256:<digest>`, or at minimum "
+                    "a fixed version tag."
                 ),
                 compliance=compliance,
             ))
+            return
+        findings.append(Finding(
+            id=_finding_id("PIPE-001"),
+            rule_id="PIPE-001",
+            name="Unpinned Docker Image",
+            description=(
+                "Docker images without a pinned digest or specific version tag "
+                "can be silently replaced by a malicious actor with registry "
+                "write access, enabling supply chain compromise."
+            ),
+            severity=Severity.HIGH,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=f"{where}: {image}",
+            remediation=(
+                f"Pin the image to a specific digest: "
+                f"`{image.split(':')[0]}@sha256:<digest>` "
+                "or at minimum a fixed version tag (e.g. `node:20.11.0-alpine`)."
+            ),
+            compliance=compliance,
+        ))
 
     check(pipeline.image, "global")
     for job in pipeline.jobs:
-        check(job.image, job.name)
+        check(job.image, job.name, job_variables=job.variables)
     for svc in pipeline.services:
         check(svc, "global.services")
+    # An image that a script runs (`docker run aquasec/trivy:latest`) is
+    # the same weakness as one on an `image:` line.
+    for location, image in script_facts(pipeline).images:
+        check(image, location, where="script image")
 
     return findings
 
@@ -199,8 +394,8 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
         nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             for pattern, description in _DANGEROUS_PATTERNS:
                 if pattern.search(line):
                     findings.append(Finding(
@@ -215,7 +410,7 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.HIGH,
                         category=Category.PIPELINE_INTEGRITY,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Download the script first, verify its checksum against a "
@@ -271,6 +466,115 @@ def rule_pipe_004(pipeline: Pipeline) -> List[Finding]:
                 compliance=compliance,
             ))
 
+    return findings
+
+
+def rule_pipe_005(pipeline: Pipeline) -> List[Finding]:
+    """PIPE-005: a security scan whose failure does not stop the pipeline.
+
+    Not reported: a job that hands a security report to GitLab (see
+    `_result_goes_to_gitlab`)."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.SCAN_NOT_ENFORCED.iso),
+        soc2=["CC7.1", "CC8.1"],
+        nist=list(controls.SCAN_NOT_ENFORCED.nist),
+    )
+    for location, evidence, how, fix, by_name in _ignored_checks(pipeline, "scan"):
+        name, description, remediation = text.ignored_check(
+            "scan", location, how, fix, text.GITLAB, by_name,
+        )
+        findings.append(Finding(
+            id=_finding_id("PIPE-005"),
+            rule_id="PIPE-005",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+def rule_pipe_006(pipeline: Pipeline) -> List[Finding]:
+    """PIPE-006: a test whose failure does not stop the pipeline."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.TEST_NOT_ENFORCED.iso),
+        soc2=["CC8.1"],
+        nist=list(controls.TEST_NOT_ENFORCED.nist),
+    )
+    for location, evidence, how, fix, by_name in _ignored_checks(pipeline, "test"):
+        name, description, remediation = text.ignored_check(
+            "test", location, how, fix, text.GITLAB, by_name,
+        )
+        findings.append(Finding(
+            id=_finding_id("PIPE-006"),
+            rule_id="PIPE-006",
+            name=name,
+            description=description,
+            severity=Severity.LOW,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    return findings
+
+
+def rule_pipe_007(pipeline: Pipeline) -> List[Finding]:
+    """PIPE-007: SSH with the host key check turned off."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.HOST_NOT_VERIFIED.iso),
+        soc2=["CC6.6", "CC6.7"],
+        nist=list(controls.HOST_NOT_VERIFIED.nist),
+    )
+    for location, line, facts in script_facts(pipeline).lines:
+        if not facts.ssh_no_host_check:
+            continue
+        name, description, remediation = text.ssh_no_host_check(
+            facts.ssh_no_host_check, text.GITLAB,
+        )
+        findings.append(Finding(
+            id=_finding_id("PIPE-007"),
+            rule_id="PIPE-007",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=line[:200],
+            remediation=remediation,
+            compliance=compliance,
+        ))
+    # The same setting can be given once in `variables:` and never appear
+    # in a script: `ANSIBLE_HOST_KEY_CHECKING: "False"`, or a
+    # `GIT_SSH_COMMAND` that carries the option.
+    scopes = [("global.variables", pipeline.variables)]
+    scopes += [(job.name, job.variables) for job in pipeline.jobs]
+    for location, variables in scopes:
+        for key, value in variables.items():
+            setting = ssh_host_check_disabled(f"{key}={value}")
+            if not setting:
+                continue
+            name, description, remediation = text.ssh_no_host_check(setting, text.GITLAB)
+            findings.append(Finding(
+                id=_finding_id("PIPE-007"),
+                rule_id="PIPE-007",
+                name=name,
+                description=description,
+                severity=Severity.MEDIUM,
+                category=Category.PIPELINE_INTEGRITY,
+                location=location,
+                evidence=f"{key}: {value}"[:200],
+                remediation=remediation,
+                compliance=compliance,
+            ))
     return findings
 
 
@@ -335,8 +639,8 @@ def rule_iam_002(pipeline: Pipeline) -> List[Finding]:
 
     token_pattern = re.compile(r"\$CI_JOB_TOKEN", re.I)
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             if token_pattern.search(line):
                 # Check if it's used in a risky way (not just cloning self)
                 if re.search(r"(curl|wget|npm|pip|docker login|helm|aws)", line, re.I):
@@ -352,7 +656,7 @@ def rule_iam_002(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.MEDIUM,
                         category=Category.IDENTITY_ACCESS,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Review whether `$CI_JOB_TOKEN` scope is minimal for "
@@ -413,6 +717,39 @@ def rule_iam_003(pipeline: Pipeline) -> List[Finding]:
     for job in pipeline.jobs:
         check_vars(job.variables, f"{job.name}.variables")
 
+    return findings
+
+
+def rule_iam_004(pipeline: Pipeline) -> List[Finding]:
+    """IAM-004: registry login with the password as a command-line argument.
+
+    Medium for a password from a variable, Low for the job's own token
+    (`$CI_JOB_TOKEN`), Critical for a password written in the file. A
+    login to a registry on `localhost` is not reported."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.SECRET.iso),
+        soc2=["CC6.1", "CC6.7"],
+        nist=list(controls.SECRET.nist),
+    )
+    for location, _, facts in script_facts(pipeline).lines:
+        if not facts.password:
+            continue
+        name, severity, description, remediation = text.registry_password(
+            facts.password, text.GITLAB,
+        )
+        findings.append(Finding(
+            id=_finding_id("IAM-004"),
+            rule_id="IAM-004",
+            name=name,
+            description=description,
+            severity=severity,
+            category=Category.IDENTITY_ACCESS,
+            location=location,
+            evidence=facts.password.evidence,
+            remediation=remediation,
+            compliance=compliance,
+        ))
     return findings
 
 
@@ -523,6 +860,69 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                 compliance=compliance,
             ))
 
+    # Pipeline-wide `services:` (top level or under `default:`) apply to
+    # every job that sets none of its own. Up to v0.12.1 only `job.services`
+    # was read, so Docker-in-Docker declared once for the whole pipeline
+    # was not reported at all. It is reported once here, not per job.
+    global_dind = [s for s in pipeline.services if dind_pattern.search(s)]
+    if global_dind:
+        block = (
+            "under `default:`"
+            if isinstance(pipeline.default, dict) and pipeline.default.get("services")
+            else "at the top level of the file"
+        )
+        findings.append(Finding(
+            id=_finding_id("RUN-002"),
+            rule_id="RUN-002",
+            name="Privileged Docker-in-Docker",
+            description=(
+                "The pipeline declares `docker:dind` (Docker-in-Docker) as a "
+                f"service for every job, in `services:` {block}. "
+                "It typically requires the runner to be configured with "
+                "`privileged = true`. A privileged container can escape to "
+                "the host, compromising all other workloads on the runner. "
+                "Every job that does not set its own `services:` gets it, "
+                "including jobs that build nothing."
+            ),
+            severity=Severity.HIGH,
+            category=Category.RUNNER_SECURITY,
+            location="global.services",
+            evidence="services: " + ", ".join(global_dind),
+            remediation=(
+                "Replace docker:dind with Kaniko, Buildah, or Podman for "
+                "rootless container builds. If docker:dind is unavoidable, "
+                "declare it only on the jobs that build images, and ensure "
+                "the runner is on a dedicated node with no other workloads."
+            ),
+            compliance=compliance,
+        ))
+
+    for location, script in (
+        ("global.before_script", pipeline.before_script),
+        ("global.after_script", pipeline.after_script),
+    ):
+        flagged = next((line for line in script if privileged_pattern.search(line)), None)
+        if flagged:
+            findings.append(Finding(
+                id=_finding_id("RUN-002"),
+                rule_id="RUN-002",
+                name="Privileged Container Flag",
+                description=(
+                    "A script that every job runs uses `--privileged` flag "
+                    "when running a container, granting the container full "
+                    "host capabilities."
+                ),
+                severity=Severity.HIGH,
+                category=Category.RUNNER_SECURITY,
+                location=location,
+                evidence=flagged.strip()[:200],
+                remediation=(
+                    "Remove the `--privileged` flag. Use specific Linux capabilities "
+                    "(`--cap-add`) only for what is actually required."
+                ),
+                compliance=compliance,
+            ))
+
     for job in pipeline.jobs:
         check_job(job)
 
@@ -551,17 +951,31 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                 return True
         return False
 
+    default_tags = pipeline.default_tags()
+
     for job in pipeline.jobs:
         # Hidden template jobs are not runnable; skip.
         if job.name.startswith("."):
             continue
-        if not job.tags:
+        sensitive = job.is_deploy_job() or job.targets_production() or _job_handles_secrets(job)
+        # A job with no `tags:` of its own runs with `default: tags:`.
+        # Up to v0.12.1 those were not read, and a sensitive job that got
+        # dedicated runners from `default:` was reported as untagged.
+        tags = job.tags
+        inherited = False
+        if not tags and default_tags:
+            tags, inherited = default_tags, True
+        if inherited and not sensitive:
+            # Shared runners for every job, by default, are reported on
+            # the jobs where that matters, not on each build and lint job.
+            continue
+        if not tags:
             # Only flag missing-tags as a finding when the job is sensitive
             # (deploys, prod-targeting, or handles secret material). Untagged
             # build/test jobs on shared runners are normal and not a finding
             # in their own right — flagging them produced 10/10 false positives
             # on `good_pipeline.yml` (Phase A validation, 2026-04-23).
-            if not (job.is_deploy_job() or job.targets_production() or _job_handles_secrets(job)):
+            if not sensitive:
                 continue
             findings.append(Finding(
                 id=_finding_id("RUN-003"),
@@ -585,7 +999,7 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                 compliance=compliance,
             ))
         else:
-            for tag in job.tags:
+            for tag in tags:
                 if shared_tag_re.search(tag):
                     findings.append(Finding(
                         id=_finding_id("RUN-003"),
@@ -599,7 +1013,7 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                         severity=Severity.MEDIUM,
                         category=Category.RUNNER_SECURITY,
                         location=job.name,
-                        evidence=f"tags: {job.tags}",
+                        evidence=f"tags: {tags}" + (" (from default: tags)" if inherited else ""),
                         remediation=(
                             "Use dedicated runners for jobs that handle secrets, "
                             "deploy to production, or process sensitive data."
@@ -607,6 +1021,116 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                         compliance=compliance,
                     ))
 
+    return findings
+
+
+_DIND_RE = re.compile(r"docker:.*dind", re.I)
+# The Docker daemon's port without TLS. With TLS it is 2376.
+_DOCKER_PLAIN_PORT_RE = re.compile(r"tcp://[^\s/:]+:2375\b")
+
+
+def _docker_tls_off(variables: dict, service_args: Optional[List[str]] = None) -> Optional[str]:
+    """The setting that turns TLS off for a `docker:dind` service."""
+    if any(str(word).strip() == "--tls=false" for word in service_args or ()):
+        return "command: --tls=false"
+    if "DOCKER_TLS_CERTDIR" in variables and not str(variables["DOCKER_TLS_CERTDIR"]).strip():
+        return 'DOCKER_TLS_CERTDIR: ""'
+    host = str(variables.get("DOCKER_HOST", ""))
+    if _DOCKER_PLAIN_PORT_RE.search(host):
+        return f"DOCKER_HOST: {host}"
+    return None
+
+
+def rule_run_004(pipeline: Pipeline) -> List[Finding]:
+    """RUN-004: Docker-in-Docker with TLS turned off.
+
+    `docker:dind` makes TLS certificates by default and listens on 2376.
+    `DOCKER_TLS_CERTDIR: ""` (or a `DOCKER_HOST` on port 2375) makes the
+    daemon listen with no TLS and no authentication. RUN-002 reports the
+    Docker-in-Docker service; this reports that its API is also open."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.PRIVILEGED_CONTAINER.iso),
+        soc2=["CC6.1", "CC6.6"],
+        nist=list(controls.PRIVILEGED_CONTAINER.nist),
+    )
+
+    def report(location: str, evidence: str) -> None:
+        if evidence.startswith("DOCKER_HOST"):
+            # This is the client's setting. It shows what the pipeline
+            # expects of the daemon, not how the daemon is configured.
+            what = (
+                "The pipeline uses `docker:dind`, and its Docker client is "
+                f"pointed at port 2375 (`{evidence}`), the daemon's port "
+                "without TLS. A daemon that answers there has no encryption "
+                "and no authentication."
+            )
+        else:
+            what = (
+                "The pipeline uses `docker:dind` and turns its TLS off "
+                f"(`{evidence}`). The Docker daemon then listens on TCP port "
+                "2375 with no encryption and no authentication."
+            )
+        findings.append(Finding(
+            id=_finding_id("RUN-004"),
+            rule_id="RUN-004",
+            name="Docker-in-Docker With TLS Turned Off",
+            description=(
+                what + " Any process that can reach the service on the job "
+                "network can give that daemon orders, and the daemon runs "
+                "privileged."
+            ),
+            severity=Severity.MEDIUM,
+            category=Category.RUNNER_SECURITY,
+            location=location,
+            evidence=evidence,
+            remediation=(
+                f"Turn TLS back on: remove `{evidence.removeprefix('command: ')}`, and set "
+                "`DOCKER_TLS_CERTDIR: \"/certs\"` with `DOCKER_HOST: "
+                "tcp://docker:2376`. The runner must also share the "
+                "`/certs/client` volume with the job; GitLab's guide to "
+                "Docker-in-Docker with TLS gives the runner settings for "
+                "each executor. Better, build with Kaniko or Buildah, which "
+                "need no Docker daemon."
+            ),
+            compliance=compliance,
+        ))
+
+    global_dind = any(_DIND_RE.search(s) for s in pipeline.services)
+
+    def job_uses_dind(job: Job) -> bool:
+        if job.services:
+            return any(_DIND_RE.search(s) for s in job.services)
+        return global_dind  # no services of its own: it gets the pipeline's
+
+    # A job variable takes the place of a pipeline variable of the same
+    # name, so each job that uses dind is judged on what it ends up with.
+    # A setting that comes from the pipeline is reported once, there.
+    pipeline_level: Optional[str] = None
+    dind_jobs = [job for job in pipeline.jobs if job_uses_dind(job)]
+    for job in dind_jobs:
+        own = _docker_tls_off(job.variables, job.service_args) or _docker_tls_off(job.service_variables)
+        if own:
+            report(job.name, own)
+            continue
+        inherited_services = not job.services
+        effective = {**pipeline.variables, **job.variables}
+        off = _docker_tls_off(effective) or (
+            inherited_services
+            and (_docker_tls_off(pipeline.service_variables, pipeline.service_args))
+        )
+        if off:
+            pipeline_level = pipeline_level or off
+    if not dind_jobs and global_dind:
+        # Only an include brings the jobs: judge the pipeline's own settings.
+        pipeline_level = _docker_tls_off(pipeline.variables, pipeline.service_args) or _docker_tls_off(
+            pipeline.service_variables
+        )
+    if pipeline_level:
+        in_variables = pipeline_level.startswith(("DOCKER_TLS_CERTDIR", "DOCKER_HOST")) and (
+            _docker_tls_off(pipeline.variables) == pipeline_level
+        )
+        report("global.variables" if in_variables else "global.services", pipeline_level)
     return findings
 
 
@@ -713,7 +1237,7 @@ def rule_art_003(pipeline: Pipeline) -> List[Finding]:
         re.I,
     )
 
-    all_scripts = [line for job in pipeline.jobs for line in job.all_scripts()]
+    all_scripts = [line for _, script in pipeline.script_scopes() for line in script]
     has_integrity_check = any(integrity_patterns.search(line) for line in all_scripts)
 
     if not has_integrity_check and pipeline.jobs:
@@ -740,6 +1264,36 @@ def rule_art_003(pipeline: Pipeline) -> List[Finding]:
             compliance=compliance,
         ))
 
+    return findings
+
+
+def rule_art_004(pipeline: Pipeline) -> List[Finding]:
+    """ART-004: an image that is only ever pushed with a mutable tag."""
+    findings: List[Finding] = []
+    compliance = ComplianceMapping(
+        iso_27001=list(controls.MUTABLE_RELEASE_TAG.iso),
+        soc2=["CC8.1"],
+        nist=list(controls.MUTABLE_RELEASE_TAG.nist),
+    )
+    pushes = [
+        (location, line, image)
+        for location, line, facts in script_facts(pipeline).lines
+        for image in facts.pushes
+    ]
+    for location, line, image in mutable_only(pushes, MUTABLE_TAGS, pipeline.variables):
+        name, description, remediation = text.mutable_tag_only(image, text.GITLAB)
+        findings.append(Finding(
+            id=_finding_id("ART-004"),
+            rule_id="ART-004",
+            name=name,
+            description=description,
+            severity=Severity.MEDIUM,
+            category=Category.ARTIFACT_HANDLING,
+            location=location,
+            evidence=line[:200],
+            remediation=remediation,
+            compliance=compliance,
+        ))
     return findings
 
 
@@ -907,8 +1461,8 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
         re.compile(r"(curl|wget)\s+.*\|\s*(sudo\s+)?(ba?sh|sh)", re.I),
     ]
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             for pattern in exec_patterns:
                 if pattern.search(line):
                     findings.append(Finding(
@@ -923,7 +1477,7 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.HIGH,
                         category=Category.SUPPLY_CHAIN,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Pin the external script by committing it to your "
@@ -1004,7 +1558,7 @@ def rule_sc_003(pipeline: Pipeline) -> List[Finding]:
     all_text = " ".join(
         [j.name for j in pipeline.jobs]
         + pipeline.stages
-        + [line for j in pipeline.jobs for line in j.all_scripts()]
+        + [line for _, script in pipeline.script_scopes() for line in script]
         + [pipeline.include_text()]
     )
 
@@ -1046,18 +1600,24 @@ RULES: List[RuleFunc] = [
     rule_pipe_002,
     rule_pipe_003,
     rule_pipe_004,
+    rule_pipe_005,
+    rule_pipe_006,
+    rule_pipe_007,
     # Identity & Access
     rule_iam_001,
     rule_iam_002,
     rule_iam_003,
+    rule_iam_004,
     # Runner Security
     rule_run_001,
     rule_run_002,
     rule_run_003,
+    rule_run_004,
     # Artifact Handling
     rule_art_001,
     rule_art_002,
     rule_art_003,
+    rule_art_004,
     # Deployment Governance
     rule_dep_001,
     rule_dep_002,

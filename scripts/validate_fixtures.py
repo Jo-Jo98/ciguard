@@ -63,6 +63,7 @@ LABELS: dict[str, dict] = {
             # Artifact handling
             "ART-001",  # artifacts without expiry
             "ART-002",  # broad artifact paths
+            "ART-004",  # image pushed with a mutable tag only (latest)
             # Deployment governance
             "DEP-001",  # direct-to-production
             "DEP-003",  # no manual gate for prod
@@ -107,6 +108,7 @@ LABELS: dict[str, dict] = {
             "JKN-RUN-002",   # --privileged + docker socket
             "JKN-SC-001",    # curl|bash, eval $VAR, wget|sh
             "JKN-SC-002",    # script {} block
+            "JKN-DEP-001",   # Deploy stage with no approval before it
         },
         "max_false_positives": 0,
         "not_exercised": {"JKN-LIB-001"},  # not a shared-library call
@@ -122,6 +124,7 @@ LABELS: dict[str, dict] = {
         "expected_rules": {
             "JKN-RUN-001",   # `node` (no label) ≡ agent any
             "JKN-SC-001",    # curl|bash + eval $VAR
+            "JKN-DEP-001",   # Deploy stage with no approval before it
         },
         "max_false_positives": 0,
         "not_exercised": {
