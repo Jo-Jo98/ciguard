@@ -294,7 +294,7 @@ If you're piping logs to a third-party SIEM, double-check the SIEM doesn't decom
 pip install ciguard --require-hashes -r requirements.lock
 
 # Container signature (cosign keyless)
-cosign verify ghcr.io/jo-jo98/ciguard:v0.11.1 \
+cosign verify ghcr.io/jo-jo98/ciguard:v0.12.0 \
   --certificate-identity-regexp 'https://github.com/Jo-Jo98/ciguard/.+' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
