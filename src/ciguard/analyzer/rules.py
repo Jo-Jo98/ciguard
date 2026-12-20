@@ -11,6 +11,14 @@ Rule IDs follow the pattern: {CATEGORY_PREFIX}-{NNN}
   ART   = Artifact Handling
   DEP   = Deployment Governance
   SC    = Supply Chain
+
+Pipeline-wide settings: GitLab lets `image`, `services`, `before_script`
+and `after_script` be set once for every job, at the top level or under
+`default:`. The parser puts those in `pipeline.image`, `pipeline.services`
+and so on, and does not copy them into each job. A rule that reads a job
+must therefore read the pipeline-wide value too. `Pipeline.script_scopes()`
+gives both for scripts; rules report a pipeline-wide setting once, at a
+`global.*` location, and not once for each job that inherits it.
 """
 from __future__ import annotations
 
@@ -60,6 +68,31 @@ def _image_is_pinned(image: str) -> bool:
         return False  # bare name, implicitly :latest
     tag = image.split(":")[-1]
     return tag != "latest"
+
+
+_WHOLE_VARIABLE_RE = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
+
+
+def _resolve_image(image: str, *variable_maps: dict) -> Optional[str]:
+    """The image that `image: $SOME_IMAGE` stands for.
+
+    When the whole value is one variable, the file may define it under
+    `variables:` (job first, then pipeline). The defined value is returned
+    so the pin check judges the real image. None means the variable is
+    not defined in the file: it is set in project or group settings, and
+    the file does not say which image runs. A value that is not just a
+    variable is returned as written."""
+    current = str(image).strip()
+    for _ in range(5):  # a variable can point at another variable
+        match = _WHOLE_VARIABLE_RE.match(current)
+        if not match:
+            return current
+        name = match.group(1)
+        value = next((m[name] for m in variable_maps if m.get(name)), None)
+        if value is None:
+            return None
+        current = str(value).strip()
+    return None
 
 
 # Secret detection patterns — key names that suggest sensitive values.
@@ -117,32 +150,41 @@ def rule_pipe_001(pipeline: Pipeline) -> List[Finding]:
         nist=list(controls.UNPINNED_IMAGE.nist),
     )
 
-    def check(image: Optional[str], location: str) -> None:
-        if image and not _image_is_pinned(image):
-            findings.append(Finding(
-                id=_finding_id("PIPE-001"),
-                rule_id="PIPE-001",
-                name="Unpinned Docker Image",
-                description=(
-                    "Docker images without a pinned digest or specific version tag "
-                    "can be silently replaced by a malicious actor with registry "
-                    "write access, enabling supply chain compromise."
-                ),
-                severity=Severity.HIGH,
-                category=Category.PIPELINE_INTEGRITY,
-                location=location,
-                evidence=f"image: {image}",
-                remediation=(
-                    f"Pin the image to a specific digest: "
-                    f"`{image.split(':')[0]}@sha256:<digest>` "
-                    "or at minimum a fixed version tag (e.g. `node:20.11.0-alpine`)."
-                ),
-                compliance=compliance,
-            ))
+    def check(
+        image: Optional[str], location: str,
+        job_variables: Optional[dict] = None,
+    ) -> None:
+        if not image:
+            return
+        # `image: $BUILD_IMAGE`: judge the image the variable stands for,
+        # and say nothing when the file does not define it.
+        resolved = _resolve_image(image, job_variables or {}, pipeline.variables)
+        if resolved is None or _image_is_pinned(resolved):
+            return
+        findings.append(Finding(
+            id=_finding_id("PIPE-001"),
+            rule_id="PIPE-001",
+            name="Unpinned Docker Image",
+            description=(
+                "Docker images without a pinned digest or specific version tag "
+                "can be silently replaced by a malicious actor with registry "
+                "write access, enabling supply chain compromise."
+            ),
+            severity=Severity.HIGH,
+            category=Category.PIPELINE_INTEGRITY,
+            location=location,
+            evidence=f"image: {image}",
+            remediation=(
+                f"Pin the image to a specific digest: "
+                f"`{image.split(':')[0]}@sha256:<digest>` "
+                "or at minimum a fixed version tag (e.g. `node:20.11.0-alpine`)."
+            ),
+            compliance=compliance,
+        ))
 
     check(pipeline.image, "global")
     for job in pipeline.jobs:
-        check(job.image, job.name)
+        check(job.image, job.name, job_variables=job.variables)
     for svc in pipeline.services:
         check(svc, "global.services")
 
@@ -199,8 +241,8 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
         nist=list(controls.FETCH_AND_EXECUTE.nist),
     )
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             for pattern, description in _DANGEROUS_PATTERNS:
                 if pattern.search(line):
                     findings.append(Finding(
@@ -215,7 +257,7 @@ def rule_pipe_003(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.HIGH,
                         category=Category.PIPELINE_INTEGRITY,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Download the script first, verify its checksum against a "
@@ -335,8 +377,8 @@ def rule_iam_002(pipeline: Pipeline) -> List[Finding]:
 
     token_pattern = re.compile(r"\$CI_JOB_TOKEN", re.I)
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             if token_pattern.search(line):
                 # Check if it's used in a risky way (not just cloning self)
                 if re.search(r"(curl|wget|npm|pip|docker login|helm|aws)", line, re.I):
@@ -352,7 +394,7 @@ def rule_iam_002(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.MEDIUM,
                         category=Category.IDENTITY_ACCESS,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Review whether `$CI_JOB_TOKEN` scope is minimal for "
@@ -523,6 +565,69 @@ def rule_run_002(pipeline: Pipeline) -> List[Finding]:
                 compliance=compliance,
             ))
 
+    # Pipeline-wide `services:` (top level or under `default:`) apply to
+    # every job that sets none of its own. Up to v0.12.1 only `job.services`
+    # was read, so Docker-in-Docker declared once for the whole pipeline
+    # was not reported at all. It is reported once here, not per job.
+    global_dind = [s for s in pipeline.services if dind_pattern.search(s)]
+    if global_dind:
+        block = (
+            "under `default:`"
+            if isinstance(pipeline.default, dict) and pipeline.default.get("services")
+            else "at the top level of the file"
+        )
+        findings.append(Finding(
+            id=_finding_id("RUN-002"),
+            rule_id="RUN-002",
+            name="Privileged Docker-in-Docker",
+            description=(
+                "The pipeline declares `docker:dind` (Docker-in-Docker) as a "
+                f"service for every job, in `services:` {block}. "
+                "It typically requires the runner to be configured with "
+                "`privileged = true`. A privileged container can escape to "
+                "the host, compromising all other workloads on the runner. "
+                "Every job that does not set its own `services:` gets it, "
+                "including jobs that build nothing."
+            ),
+            severity=Severity.HIGH,
+            category=Category.RUNNER_SECURITY,
+            location="global.services",
+            evidence="services: " + ", ".join(global_dind),
+            remediation=(
+                "Replace docker:dind with Kaniko, Buildah, or Podman for "
+                "rootless container builds. If docker:dind is unavoidable, "
+                "declare it only on the jobs that build images, and ensure "
+                "the runner is on a dedicated node with no other workloads."
+            ),
+            compliance=compliance,
+        ))
+
+    for location, script in (
+        ("global.before_script", pipeline.before_script),
+        ("global.after_script", pipeline.after_script),
+    ):
+        flagged = next((line for line in script if privileged_pattern.search(line)), None)
+        if flagged:
+            findings.append(Finding(
+                id=_finding_id("RUN-002"),
+                rule_id="RUN-002",
+                name="Privileged Container Flag",
+                description=(
+                    "A script that every job runs uses `--privileged` flag "
+                    "when running a container, granting the container full "
+                    "host capabilities."
+                ),
+                severity=Severity.HIGH,
+                category=Category.RUNNER_SECURITY,
+                location=location,
+                evidence=flagged.strip()[:200],
+                remediation=(
+                    "Remove the `--privileged` flag. Use specific Linux capabilities "
+                    "(`--cap-add`) only for what is actually required."
+                ),
+                compliance=compliance,
+            ))
+
     for job in pipeline.jobs:
         check_job(job)
 
@@ -551,17 +656,31 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                 return True
         return False
 
+    default_tags = pipeline.default_tags()
+
     for job in pipeline.jobs:
         # Hidden template jobs are not runnable; skip.
         if job.name.startswith("."):
             continue
-        if not job.tags:
+        sensitive = job.is_deploy_job() or job.targets_production() or _job_handles_secrets(job)
+        # A job with no `tags:` of its own runs with `default: tags:`.
+        # Up to v0.12.1 those were not read, and a sensitive job that got
+        # dedicated runners from `default:` was reported as untagged.
+        tags = job.tags
+        inherited = False
+        if not tags and default_tags:
+            tags, inherited = default_tags, True
+        if inherited and not sensitive:
+            # Shared runners for every job, by default, are reported on
+            # the jobs where that matters, not on each build and lint job.
+            continue
+        if not tags:
             # Only flag missing-tags as a finding when the job is sensitive
             # (deploys, prod-targeting, or handles secret material). Untagged
             # build/test jobs on shared runners are normal and not a finding
             # in their own right — flagging them produced 10/10 false positives
             # on `good_pipeline.yml` (Phase A validation, 2026-04-23).
-            if not (job.is_deploy_job() or job.targets_production() or _job_handles_secrets(job)):
+            if not sensitive:
                 continue
             findings.append(Finding(
                 id=_finding_id("RUN-003"),
@@ -585,7 +704,7 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                 compliance=compliance,
             ))
         else:
-            for tag in job.tags:
+            for tag in tags:
                 if shared_tag_re.search(tag):
                     findings.append(Finding(
                         id=_finding_id("RUN-003"),
@@ -599,7 +718,7 @@ def rule_run_003(pipeline: Pipeline) -> List[Finding]:
                         severity=Severity.MEDIUM,
                         category=Category.RUNNER_SECURITY,
                         location=job.name,
-                        evidence=f"tags: {job.tags}",
+                        evidence=f"tags: {tags}" + (" (from default: tags)" if inherited else ""),
                         remediation=(
                             "Use dedicated runners for jobs that handle secrets, "
                             "deploy to production, or process sensitive data."
@@ -713,7 +832,7 @@ def rule_art_003(pipeline: Pipeline) -> List[Finding]:
         re.I,
     )
 
-    all_scripts = [line for job in pipeline.jobs for line in job.all_scripts()]
+    all_scripts = [line for _, script in pipeline.script_scopes() for line in script]
     has_integrity_check = any(integrity_patterns.search(line) for line in all_scripts)
 
     if not has_integrity_check and pipeline.jobs:
@@ -907,8 +1026,8 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
         re.compile(r"(curl|wget)\s+.*\|\s*(sudo\s+)?(ba?sh|sh)", re.I),
     ]
 
-    for job in pipeline.jobs:
-        for line in job.all_scripts():
+    for location, script in pipeline.script_scopes():
+        for line in script:
             for pattern in exec_patterns:
                 if pattern.search(line):
                     findings.append(Finding(
@@ -923,7 +1042,7 @@ def rule_sc_001(pipeline: Pipeline) -> List[Finding]:
                         ),
                         severity=Severity.HIGH,
                         category=Category.SUPPLY_CHAIN,
-                        location=job.name,
+                        location=location,
                         evidence=line.strip()[:200],
                         remediation=(
                             "Pin the external script by committing it to your "
@@ -1004,7 +1123,7 @@ def rule_sc_003(pipeline: Pipeline) -> List[Finding]:
     all_text = " ".join(
         [j.name for j in pipeline.jobs]
         + pipeline.stages
-        + [line for j in pipeline.jobs for line in j.all_scripts()]
+        + [line for _, script in pipeline.script_scopes() for line in script]
         + [pipeline.include_text()]
     )
 

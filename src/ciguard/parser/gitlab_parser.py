@@ -85,15 +85,30 @@ class GitLabCIParser:
         """Parse a pre-loaded YAML dict into a Pipeline."""
         pipeline = Pipeline()
 
+        # `default:` holds the same keys as the older top-level globals
+        # (`image`, `services`, `before_script`, `after_script`); GitLab
+        # refuses a file that sets one key in both places. Each is read
+        # from either place, so a rule that looks at the pipeline-wide
+        # image, services or scripts sees both spellings. Up to v0.12.1
+        # only the top-level spelling was read, and `default: services:
+        # [docker:dind]` or `default: image: node:latest` went unreported.
+        default = data.get("default")
+        if not isinstance(default, dict):
+            default = {}
+
+        def pipeline_wide(key: str) -> Any:
+            value = data.get(key)
+            return default.get(key) if value is None else value
+
         pipeline.stages = self._parse_stages(data.get("stages", []))
         pipeline.variables = self._parse_variables(data.get("variables", {}))
-        pipeline.image = self._parse_image(data.get("image"))
-        pipeline.services = self._parse_services(data.get("services", []))
-        pipeline.before_script = self._coerce_script(data.get("before_script", []))
-        pipeline.after_script = self._coerce_script(data.get("after_script", []))
+        pipeline.image = self._parse_image(pipeline_wide("image"))
+        pipeline.services = self._parse_services(pipeline_wide("services") or [])
+        pipeline.before_script = self._coerce_script(pipeline_wide("before_script") or [])
+        pipeline.after_script = self._coerce_script(pipeline_wide("after_script") or [])
         pipeline.cache = data.get("cache")
         pipeline.includes = self._parse_includes(data.get("include"))
-        pipeline.default = data.get("default") or {}
+        pipeline.default = default
         pipeline.workflow = data.get("workflow")
 
         # Everything else is a job definition (including hidden jobs starting with .)
@@ -156,11 +171,14 @@ class GitLabCIParser:
         if isinstance(image, str):
             return image
         if isinstance(image, dict):
-            return image.get("name") or ""
+            name = image.get("name")
+            return name if isinstance(name, str) else ""
         return None
 
     def _parse_services(self, services: Any) -> List[str]:
-        if not services:
+        # Anything that is not a list is not valid GitLab CI. It is read
+        # as "no services", so that the rest of the file is still scanned.
+        if not isinstance(services, list):
             return []
         result: List[str] = []
         for s in services:
@@ -168,7 +186,7 @@ class GitLabCIParser:
                 result.append(s)
             elif isinstance(s, dict):
                 name = s.get("name", "")
-                if name:
+                if name and isinstance(name, str):
                     result.append(name)
         return result
 

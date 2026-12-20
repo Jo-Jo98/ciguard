@@ -11,8 +11,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - One `overrides` entry forces `css-what` to 8.1.0 or later. svgo, which Astro depends on, still asks for css-what 7, and every 7.x release carries three advisories. The site never runs svgo; svgo's output on test SVGs is byte-identical with either version. `landing/README.md` says when to drop the override.
   - Astro 7 needs Node 22.23.4 or later. The deploy workflow now uses Node 24.
 
+### Changed (behaviour: read before upgrading)
+
+Findings, grades and exit codes change for pipelines that scanned clean before. A gate that runs ciguard can change result on upgrade.
+
+- **A GitLab pipeline that sets its image, services or scripts once for all jobs** (top level or `default:`) can get findings it did not have. See "Fixed".
+- **With a baseline file, `--fail-on-new` reports the new findings once.** Run `--update-baseline` after you have read them. The RUN-003 findings whose evidence changed show once as resolved and once as new.
+
 ### Fixed
 
+- **Docker-in-Docker declared for the whole GitLab pipeline was not reported.** RUN-002 read the `services:` of each job only. A `docker:dind` service declared once, at the top level or under `default:`, applies to every job and was reported by no rule. It is now reported once, at `global.services`. A job-level service is reported as before, with the same location and evidence.
+- **No rule read what a GitLab pipeline sets for every job.** The same fault applied to every pipeline-wide setting, because the parser keeps those apart from the jobs and never read `default:` at all. ciguard now reads:
+  - `default: image:` and `default: services:` (PIPE-001, RUN-002). The top-level spellings were read before.
+  - A pipeline-wide `before_script` or `after_script`, in either spelling (PIPE-003, IAM-002, SC-001, RUN-002). A `curl | bash` that every job inherits was not reported. It is reported once, at `global.before_script` or `global.after_script`. ART-003 and SC-003 now count a checksum or a scanner there, so a pipeline that runs one for every job no longer gets those findings.
+  - The pipeline-wide image, in the end-of-life and digest rules (SCA-EOL, SCA-EOS, SCA-PIN). They read an attribute that the model never had, so that image was never examined.
+  - `default: tags:` (RUN-003). A deploy job that got dedicated runners from `default:` was reported as untagged. When the default tags are shared runners, the sensitive jobs that inherit them are reported, with `(from default: tags)` in the evidence.
+- **`image: $SOME_IMAGE` was reported as unpinned whatever the variable held.** PIPE-001 now reads the variable from `variables:` (job first, then pipeline) and judges the image it stands for. A variable that the file does not define is set in project or group settings; the file does not say which image runs, so nothing is reported.
 - **A valid GitHub Actions workflow could be unreadable to ciguard.** The model took a boolean, a number or text where GitHub also takes another type or an expression, and one such line made the scan end with a validation error (exit 1, no report). All of these now parse: `if: false` and `if: true`, `continue-on-error: ${{ matrix.experimental }}`, `timeout-minutes: ${{ ... }}` or a fraction, `strategy: ${{ fromJSON(...) }}`, `runs-on:` with a `group:`, and a number as a job or step `name:`. GHA-RUN-003 reads the labels of the `group:` form.
 
 ### Dependencies and CI

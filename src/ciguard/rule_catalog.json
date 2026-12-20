@@ -1039,15 +1039,15 @@
         "CC8.1"
       ]
     },
-    "description": "Image `docker:latest` uses a mutable tag — the publisher can re-point `latest` to different content at any time. This is the supply-chain attack surface named by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited in the March 2025 tj-actions/changed-files incident.",
+    "description": "Image `node:latest` uses a mutable tag — the publisher can re-point `latest` to different content at any time. This is the supply-chain attack surface named by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited in the March 2025 tj-actions/changed-files incident.",
     "name": "Image Uses Mutable Tag",
     "platforms": [
       "cross-platform"
     ],
-    "remediation": "Pin `docker` to a specific version, ideally with a digest. Resolve the current digest with `docker pull docker:<version> && docker inspect docker:<version> --format '{{.Id}}'`, then update the pipeline to `image: docker:<version>@sha256:<digest>`. Automate digest updates with Renovate or Dependabot's docker ecosystem so you stay current without re-introducing a mutable reference.",
+    "remediation": "Pin `node` to a specific version, ideally with a digest. Resolve the current digest with `docker pull node:<version> && docker inspect node:<version> --format '{{.Id}}'`, then update the pipeline to `image: node:<version>@sha256:<digest>`. Automate digest updates with Renovate or Dependabot's docker ecosystem so you stay current without re-introducing a mutable reference.",
     "rule_id": "SCA-PIN-002",
-    "sample_evidence": "image: docker:latest",
-    "sample_location": "job[build].image",
+    "sample_evidence": "image: node:latest",
+    "sample_location": "global.image",
     "severity": "High"
   }
 }

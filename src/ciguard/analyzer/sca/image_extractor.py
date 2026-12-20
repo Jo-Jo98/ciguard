@@ -161,20 +161,21 @@ def extract_images(target: Union[Pipeline, Workflow, Jenkinsfile]) -> List[Image
 
 
 def _extract_from_pipeline(p: Pipeline) -> List[ImageReference]:
-    """GitLab CI: every Job has an optional `image` field."""
+    """GitLab CI: every Job has an optional `image` field, and the
+    pipeline can set one for all jobs (top level or under `default:`)."""
     out: List[ImageReference] = []
+    # The pipeline-wide image. Up to v0.12.1 this read an attribute the
+    # model never had (`default_image`), so it was never examined.
+    if p.image:
+        ref = parse_image_reference(p.image, "global.image")
+        if ref:
+            out.append(ref)
     for job in p.jobs:
         img = getattr(job, "image", None)
         if img:
             ref = parse_image_reference(img, f"job[{job.name}].image")
             if ref:
                 out.append(ref)
-    # Some pipelines set a default `image` at the top — model-dependent.
-    default_img = getattr(p, "default_image", None)
-    if default_img:
-        ref = parse_image_reference(default_img, "default.image")
-        if ref:
-            out.append(ref)
     return out
 
 
