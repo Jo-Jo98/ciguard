@@ -39,7 +39,7 @@ macOS; build on macOS to get the same look.
 ## Rebuild at every release
 
 The screenshots carry the version line the report prints ("Engines:
-ciguard 0.12.0"). Run `docs/images/build.sh` after bumping the version and
+ciguard 0.12.1"). Run `docs/images/build.sh` after bumping the version and
 commit the PNGs with the release, so the stamp matches what `pip install
 ciguard` gives.
 
