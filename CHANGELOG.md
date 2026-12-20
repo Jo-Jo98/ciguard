@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-20
+
 **Highlights:** detection and grading overhaul for the audit use case. A head-to-head against zizmor 1.33.1 on five workflows (four with textbook weaknesses) showed ciguard grading all five A, including a workflow with a remote-code-execution script injection that scored 100. This change set closes that gap: three new GitHub Actions rules, severity ceilings on the grade, a recalibrated Critical tier, zizmor as an optional second engine, and a pipeline map that draws the flow on all three platforms. Test count: 1004 to 1252.
 
 ### Security
@@ -69,6 +71,7 @@ Found while reproducing fuzz finding [#46](https://github.com/Jo-Jo98/ciguard/is
 - **Explainer images** in `docs/images/` (hero, how it works, the pipeline map, one finding from vulnerable line to fix, the grading rules, and a social preview card), referenced from the README. They are built from HTML by `docs/images/build.sh`, which screenshots real ciguard output for a demo pipeline and fails if the finding shown in `what-it-catches.png` is no longer reported.
 - **Suppressed findings and GitHub code scanning.** A comment in the SARIF reporter said GitHub auto-closes results that carry `suppressions`. It does not: on this repository an uploaded suppressed result still became an open alert. The comment is corrected, the README says what to do, and the dogfood workflow now leaves suppressed results out of its upload.
 - **`.ciguardignore` for ciguard's own pipelines.** The new `GHA-PIPE-005` rule flags `.github/workflows/code-scanning-gate.yml`, which triggers on `workflow_run`. The workflow is a read-only gate (no checkout, no artifact download, nothing read from the payload), so the finding is recorded as accepted, with its reason and an expiry date, rather than left to fail the gate.
+- **Version examples point at this release.** The pre-commit example in the README pinned `rev: v0.7.0` and the cosign examples pinned `v0.9.2` and `v0.11.1`; they and the CI templates now name `0.12.0`. The explainer images were rebuilt so their screenshots show this release's report.
 - README no longer says Semgrep CE, OpenSSF Scorecard and GitLab native reports are integrated. The adapters in `ciguard.scanners` have had no caller since the initial commit; `--no-scanners` had nothing to disable until the zizmor integration.
 
 ### Security disclosures (post-release CVE allocation)
