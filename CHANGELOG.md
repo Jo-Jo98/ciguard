@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-20
+
+**Read "Changed" before you upgrade.** Some pipelines that scanned clean with 0.12.1 get findings, a lower grade or a failing exit code with this release. It adds 18 rules (49 to 67), reads the GitLab CI settings that apply to every job, and reads GitHub Actions workflows that 0.12.1 could not.
+
 ### Security
 
 - **Landing site dependencies: 50 open advisories cleared.** GitHub listed 50 Dependabot alerts (2 Critical, 21 High) against `landing/package-lock.json`, most of them in Astro 6 and Vite 7 and fixed only in Astro 7. The site moves from Astro 6.2 to 7.5 (Vite 8, sharp 0.35), and `npm audit` now reports nothing. The published site is static files, so none of these were reachable by a visitor; they applied to whoever built the site. The built pages are the same: one whitespace character differs in the HTML, the CSS has the same 91 rules, and full-page screenshots at two widths match.
