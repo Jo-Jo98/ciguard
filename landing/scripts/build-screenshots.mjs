@@ -44,6 +44,48 @@ const SHOTS = [
   },
 ];
 
+// The per-pipeline report header once shipped to this page with every
+// chip broken onto two lines, because it needs more room on one row than
+// the 1280px viewport used here. The report now wraps as whole groups.
+// This check fails the build if a header piece breaks its own text or
+// leaves the header, so a broken header cannot reach the published strip.
+// Reports without that header (topology, inventory, dashboard) pass.
+async function assertHeaderIntact(page, shot) {
+  const problems = await page.evaluate(() => {
+    const header = document.querySelector(".app-header");
+    if (!header) return [];
+    const pieces = header.querySelectorAll(
+      ".brand .product, .brand h1, .platform-chip, .sev-chip, .pin-chip, " +
+      ".strip-label, .compare-btn, .grade-pill, .score-num",
+    );
+    const box = header.getBoundingClientRect();
+    const found = [];
+    for (const el of pieces) {
+      if (!el.offsetParent) continue;
+      const label = `${el.className || el.tagName} "${el.textContent.trim()}"`;
+      // A piece has wrapped if forcing it onto one line makes it shorter.
+      const before = el.getBoundingClientRect().height;
+      const saved = el.style.whiteSpace;
+      el.style.whiteSpace = "nowrap";
+      const after = el.getBoundingClientRect().height;
+      el.style.whiteSpace = saved;
+      if (before > after + 1) found.push(`${label} wraps`);
+      const r = el.getBoundingClientRect();
+      if (r.right > box.right + 0.5 || r.left < box.left - 0.5) {
+        found.push(`${label} is outside the header`);
+      }
+    }
+    if (header.scrollWidth > header.clientWidth + 1) found.push("header overflows");
+    return found;
+  });
+  if (problems.length) {
+    throw new Error(
+      `${shot.source}: report header is broken at the screenshot width:\n  ` +
+      problems.join("\n  "),
+    );
+  }
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
 
@@ -77,6 +119,7 @@ async function main() {
       // Give D3 a moment to paint the SVG layers — the per-pipeline
       // map renders nodes after a layout pass that fires post-load.
       await page.waitForTimeout(500);
+      await assertHeaderIntact(page, shot);
       await page.screenshot({
         path: out,
         fullPage: false,

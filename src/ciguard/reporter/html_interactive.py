@@ -491,20 +491,34 @@ body {
   height: 100vh;
 }
 
-/* ---- Top header bar ---- */
+/* ---- Top header bar ----
+   Two groups: the title (.brand) and the figures (.header-metrics: the
+   chip strips plus the grade). No piece ever breaks its own text. On one
+   row the header needs about 1340px for a short file name, so on a
+   narrower window, or with a long name, it gives way in this order:
+     1. the figures move to a second row, under the title;
+     2. the two chip strips stack, with the grade still beside them;
+     3. at 640px and below the grade moves to a row of its own.
+   A long name takes a line of its own inside the title before anything
+   is cut. Only a name wider than the whole window ends in an ellipsis;
+   the full name stays in the heading's title attribute. */
 .app-header {
   padding: 14px 22px;
   border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 10px 18px;
   background: var(--bg);
 }
-.brand { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; max-width: 100%; }
 /* No text-transform here: upper-casing turned the mark into "CIGUARD". */
-.brand .product { font-size: 12px; color: var(--fg-dim); letter-spacing: 0.04em; }
-.brand h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.brand .product { font-size: 12px; color: var(--fg-dim); letter-spacing: 0.04em; white-space: nowrap; flex: none; }
+.brand h1 {
+  margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em;
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .brand .platform-chip {
   font-size: 11px;
   padding: 2px 8px;
@@ -513,10 +527,27 @@ body {
   border-radius: 999px;
   color: var(--fg-muted);
   text-transform: lowercase;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* The figures: chip strips on the left, grade on the right. It grows to
+   fill its row, so the grade sits at the far right in every layout. */
+.header-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.header-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-width: 0; }
+@media (max-width: 640px) {
+  .header-metrics { flex-wrap: wrap; }
 }
 
 /* Severity totals strip in the header */
-.summary-strip { display: flex; align-items: center; gap: 8px; }
+.summary-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sev-chip {
   display: inline-flex;
   align-items: center;
@@ -524,6 +555,7 @@ body {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
+  white-space: nowrap;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
@@ -538,12 +570,13 @@ body {
 .sev-chip.Info .dot { background: var(--info); }      .sev-chip.Info     { color: var(--info); border-color: rgba(99,102,241,0.25); }
 
 /* Pin-discipline strip — same shape as severity strip but keyed to image
-   pinning categories (digest=good / tag=warning / mutable=danger). Renders
-   below the severity strip when at least one job declares an image. */
-.pin-strip { margin-top: 4px; }
+   pinning categories (digest=good / tag=warning / mutable=danger). Present
+   when at least one job declares an image. It sits beside the severity
+   strip, and under it when the header is short of room. */
 .pin-strip .strip-label {
   font-size: 11px; color: var(--fg-dim);
   text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px;
+  white-space: nowrap;
 }
 .pin-chip {
   display: inline-flex;
@@ -552,6 +585,7 @@ body {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
+  white-space: nowrap;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
@@ -564,7 +598,7 @@ body {
 .pin-chip.mutable .dot { background: var(--crit); }  .pin-chip.mutable { color: var(--crit); border-color: rgba(239,68,68,0.25); }
 
 /* Score block on far right */
-.score-block { display: flex; align-items: center; gap: 12px; }
+.score-block { display: flex; align-items: center; gap: 12px; flex: none; margin-left: auto; white-space: nowrap; }
 .score-block .grade-pill {
   display: inline-flex; align-items: center; justify-content: center;
   width: 38px; height: 38px; border-radius: 8px;
@@ -994,6 +1028,7 @@ main { display: flex; flex: 1; min-height: 0; }
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
   transition: all 120ms;
 }
 .compare-btn:hover { color: var(--fg); border-color: var(--border-strong); }
@@ -1896,16 +1931,20 @@ def render(report: Report) -> str:
   <header class="app-header">
     <div class="brand">
       <span class="product">CIGuard audit</span>
-      <h1>{_html_escape(meta['pipeline_name'])}</h1>
+      <h1 title="{_html_escape(meta['pipeline_name'])}">{_html_escape(meta['pipeline_name'])}</h1>
       <span class="platform-chip">{_html_escape(meta['platform'])}</span>
     </div>
-    <div class="summary-strip">{severity_strip}</div>
-    {pin_strip}
-    <div class="score-block">
-      <button class="compare-btn" id="compare-btn" aria-label="Compare against another scan">Compare…</button>
-      <input type="file" id="compare-file" accept=".html,text/html" hidden>
-      <div class="grade-pill {grade}" aria-label="Grade {grade}">{grade}</div>
-      <div class="score-num" aria-label="Score {score['overall']:.0f} of 100">{score['overall']:.0f}<small>/100</small></div>
+    <div class="header-metrics">
+      <div class="header-stats">
+        <div class="summary-strip">{severity_strip}</div>
+        {pin_strip}
+      </div>
+      <div class="score-block">
+        <button class="compare-btn" id="compare-btn" aria-label="Compare against another scan">Compare…</button>
+        <input type="file" id="compare-file" accept=".html,text/html" hidden>
+        <div class="grade-pill {grade}" aria-label="Grade {grade}">{grade}</div>
+        <div class="score-num" aria-label="Score {score['overall']:.0f} of 100">{score['overall']:.0f}<small>/100</small></div>
+      </div>
     </div>
   </header>
   <div class="diff-banner" id="diff-banner" role="status" aria-live="polite">

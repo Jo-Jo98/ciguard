@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -424,6 +425,123 @@ def test_header_renders_severity_chips_for_every_severity() -> None:
     out = html_interactive.render(_basic_report(jobs=[Job(name="build")]))
     for sev in ("Critical", "High", "Medium", "Low", "Info"):
         assert f"0 {sev}" in out
+
+
+# ---------------------------------------------------------------------------
+# Header layout. On one row the header needs about 1340px, and a 1280px
+# window used to squeeze every chip until its text broke onto two lines
+# ("1 / Critical", ".gitlab- / ci.yml"). The header now gives way as whole
+# groups. These tests hold the two things that make that work: the grouping
+# in the markup, and the no-break rule on each piece. The real layout is
+# checked in a browser by landing/scripts/build-screenshots.mjs.
+# ---------------------------------------------------------------------------
+
+class _Outline(HTMLParser):
+    """Records each element as (depth, classes) for the first <header>."""
+
+    _VOID = {"input", "br", "img", "hr", "meta", "link"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.depth = -1
+        self.rows: list[tuple[int, str]] = []
+        self.attrs: dict[str, dict[str, str | None]] = {}
+
+    def handle_starttag(self, tag, attrs):
+        if self.depth < 0 and tag != "header":
+            return
+        a = dict(attrs)
+        self.attrs.setdefault(tag, a)
+        if tag in self._VOID:
+            # No end tag: a child of the open element, and nothing nests in it.
+            self.rows.append((self.depth + 1, a.get("class") or tag))
+            return
+        self.depth += 1
+        self.rows.append((self.depth, a.get("class") or tag))
+
+    def handle_endtag(self, tag):
+        if self.depth >= 0 and tag not in self._VOID:
+            self.depth -= 1
+
+
+def _header_outline(html: str) -> _Outline:
+    m = re.search(r'<header class="app-header">.*?</header>', html, re.S)
+    assert m, "header not found"
+    outline = _Outline()
+    outline.feed(m.group(0))
+    return outline
+
+
+def _children(outline: _Outline, parent: str) -> list[str]:
+    """Classes of the direct children of the element with class `parent`."""
+    out: list[str] = []
+    depth = None
+    for d, klass in outline.rows:
+        if depth is None:
+            if klass == parent:
+                depth = d
+            continue
+        if d <= depth:
+            break
+        if d == depth + 1:
+            out.append(klass)
+    assert depth is not None, f"{parent} not in header"
+    return out
+
+
+def _css_rule(html: str, selector: str) -> str:
+    m = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", html)
+    assert m, f"no CSS rule for {selector}"
+    return m.group(1)
+
+
+def test_header_is_two_groups_title_and_figures() -> None:
+    jobs = [Job(name="a", image="alpine:latest")]
+    outline = _header_outline(html_interactive.render(_basic_report(jobs=jobs)))
+    assert _children(outline, "app-header") == ["brand", "header-metrics"]
+    # The grade travels with the chips, so it is never left alone on a row
+    # while the chips still have room beside it.
+    assert _children(outline, "header-metrics") == ["header-stats", "score-block"]
+    assert _children(outline, "header-stats") == ["summary-strip", "summary-strip pin-strip"]
+
+
+def test_header_without_images_has_one_chip_strip() -> None:
+    outline = _header_outline(html_interactive.render(_basic_report(jobs=[Job(name="a")])))
+    assert _children(outline, "header-stats") == ["summary-strip"]
+
+
+@pytest.mark.parametrize("selector", [
+    ".brand .product",
+    ".brand h1",
+    ".brand .platform-chip",
+    ".sev-chip",
+    ".pin-chip",
+    ".pin-strip .strip-label",
+    ".score-block",
+    ".compare-btn",
+])
+def test_header_pieces_keep_their_text_on_one_line(selector: str) -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    assert "white-space: nowrap" in _css_rule(out, selector)
+
+
+def test_header_groups_wrap_instead_of_shrinking() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    for selector in (".app-header", ".brand", ".header-stats", ".summary-strip"):
+        assert "flex-wrap: wrap" in _css_rule(out, selector), selector
+    # A fixed-width grade block: the chips give way, the grade does not.
+    assert "flex: none" in _css_rule(out, ".score-block")
+
+
+def test_header_keeps_the_full_name_when_the_heading_is_cut() -> None:
+    report = _basic_report(jobs=[Job(name="a")])
+    report.pipeline_name = 'deploy "prod" & <staging>.yml'
+    out = html_interactive.render(report)
+    assert "text-overflow: ellipsis" in _css_rule(out, ".brand h1")
+    escaped = "deploy &quot;prod&quot; &amp; &lt;staging&gt;.yml"
+    assert f'<h1 title="{escaped}">{escaped}</h1>' in out
+    # HTMLParser decodes the attribute: it must round-trip to the real name.
+    assert _header_outline(out).attrs["h1"]["title"] == report.pipeline_name
 
 
 def test_findings_sidebar_present() -> None:
