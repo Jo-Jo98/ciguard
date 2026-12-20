@@ -15,6 +15,17 @@ npm run dev          # http://localhost:4321
 `npm run build` produces a static `dist/` directory.
 `npm run preview` serves the built output locally for sanity-checking.
 
+## Dependencies
+
+One direct dependency (`astro`) and one build tool (`playwright`, for the
+screenshot strip). `npm audit` should report nothing.
+
+`package.json` has one `overrides` entry, `css-what` at 8.1.0 or later.
+svgo, which Astro depends on, still asks for css-what 7, and every 7.x
+release carries three advisories (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+GHSA-9j36-46c5-8qff). The site never runs svgo, so the override only removes
+the flagged package from the tree. Drop it when svgo asks for css-what 8.
+
 ## Deploy on Cloudflare Pages
 
 Deploys are infrastructure-as-code: every push to `main` that touches
@@ -79,7 +90,7 @@ auto-deploys; PRs against `landing/**` get preview deployments at
 | Build command    | `npm run build` (in `landing/`)      |
 | Build output dir | `dist`                               |
 | Root directory   | `landing`                            |
-| Node version     | `22` (workflow + `engines` pin in `package.json`) |
+| Node version     | `24` in the workflow. Astro 7 needs 22.23.4 or later (`engines` in `package.json`) |
 | Production branch| `main`                               |
 
 `public/_headers` ships the security-header set Cloudflare honours

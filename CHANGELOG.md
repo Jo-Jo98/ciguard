@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- **Landing site dependencies: 50 open advisories cleared.** GitHub listed 50 Dependabot alerts (2 Critical, 21 High) against `landing/package-lock.json`, most of them in Astro 6 and Vite 7 and fixed only in Astro 7. The site moves from Astro 6.2 to 7.5 (Vite 8, sharp 0.35), and `npm audit` now reports nothing. The published site is static files, so none of these were reachable by a visitor; they applied to whoever built the site. The built pages are the same: one whitespace character differs in the HTML, the CSS has the same 91 rules, and full-page screenshots at two widths match.
+  - One `overrides` entry forces `css-what` to 8.1.0 or later. svgo, which Astro depends on, still asks for css-what 7, and every 7.x release carries three advisories. The site never runs svgo; svgo's output on test SVGs is byte-identical with either version. `landing/README.md` says when to drop the override.
+  - Astro 7 needs Node 22.23.4 or later. The deploy workflow now uses Node 24.
+
+### Dependencies and CI
+
+- **PyPI is now the last publish step of a release.** The package was uploaded beside the container build, so a failure in the image steps left a release half published, as happened with 0.12.0. A version on PyPI cannot be replaced; a GHCR tag can. The `pypi` job now waits for the image to build, be signed and pass its scan.
+- **Workflow actions brought up to date**, all still pinned by commit: `actions/checkout` 6.0.2 to 7.0.1, `actions/setup-node` 6.4.0 to 7.2.0, `actions/setup-python` 6.2.0 to 7.1.0, `actions/upload-artifact` 7.0.1 to 7.0.2, `github/codeql-action` 3.35.2 to 4.39.6, `cloudflare/wrangler-action` 3.15.0 to 4.1.3 (Wrangler 4), `docker/build-push-action` 7.1.0 to 7.4.0, `docker/login-action` 4.1.0 to 4.8.0, `docker/setup-buildx-action` 4.0.0 to 4.4.1, `docker/setup-qemu-action` 4.0.0 to 4.4.0, `anchore/sbom-action` 0.24.0 to 0.24.4, `sigstore/cosign-installer` 4.1.2 to 4.1.4. Each target release was at least a week old.
+- **`requirements.txt` pins moved to the versions CI already tests against**: PyYAML 6.0.5, pydantic 2.14.4, fastapi 0.168.3, uvicorn 0.58.0, python-multipart 0.0.37, pytest 9.2.0, httpx 0.29.0, and floors of python-dotenv 1.2.4 and Pillow 12.3.0. The package's own dependency ranges in `pyproject.toml` are unchanged, so nothing changes for `pip install ciguard`.
+- These replace thirteen Dependabot pull requests that had gone stale (#33, #36, #37, #40 to #43, #47, #50 to #54).
+
 ## [0.12.1] - 2026-12-20
 
 **Use this release, not 0.12.0, if you run the container image.** The Python package is the same code as 0.12.0. The change is in the image and in the release process.
