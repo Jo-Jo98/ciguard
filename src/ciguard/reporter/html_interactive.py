@@ -618,14 +618,38 @@ body {
 main { display: flex; flex: 1; min-height: 0; }
 #graph-container {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   background:
     radial-gradient(circle at 18% -10%, rgba(99,102,241,0.07) 0%, transparent 60%),
     radial-gradient(circle at 80% 110%, rgba(239,68,68,0.04) 0%, transparent 60%),
     var(--bg);
   position: relative;
+  /* Sideways scroll cue: the edge that hides more of the map fades out.
+     The script sets .more-left / .more-right; with neither, no fade. */
+  --fade-left: 0px;
+  --fade-right: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
 }
-#graph-container svg { display: block; }
+#graph-container.more-left  { --fade-left: 56px; }
+#graph-container.more-right { --fade-right: 56px; }
+/* The map scales down to the width it is given (see MIN_SCALE in the
+   script for the limits, set inline as min-width and max-width). */
+#graph-container svg { display: block; width: 100%; height: auto; }
+/* A scrollbar that stays visible, so a map that still does not fit shows
+   that it scrolls. macOS hides the default one until the pointer moves. */
+#graph-container::-webkit-scrollbar { width: 10px; height: 10px; }
+#graph-container::-webkit-scrollbar-track,
+#graph-container::-webkit-scrollbar-corner { background: transparent; }
+#graph-container::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+}
+@supports (-moz-appearance: none) {
+  #graph-container { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
 
 /* ---- Stage swimlanes ---- */
 .swimlane-band rect { fill: rgba(255,255,255,0.012); stroke: var(--border); stroke-dasharray: 2 4; }
@@ -1110,8 +1134,12 @@ main { display: flex; flex: 1; min-height: 0; }
   .app-header { padding: 12px 18px; border-bottom: 2px solid #000; page-break-after: avoid; }
   .legend { page-break-before: avoid; }
   main { display: block !important; height: auto !important; }
-  #graph-container { overflow: visible !important; height: auto !important; background: #fff !important; }
-  #graph-container svg { background: #fff; }
+  #graph-container {
+    overflow: visible !important; height: auto !important; background: #fff !important;
+    -webkit-mask-image: none !important; mask-image: none !important;
+  }
+  /* On paper nothing scrolls: let the whole map shrink to the page. */
+  #graph-container svg { background: #fff; min-width: 0 !important; }
   #side-panel {
     width: 100% !important;
     border-left: none !important;
@@ -1220,8 +1248,30 @@ _VIEWER_JS = r"""
   const svgH = PAD_TOP + tallestCol * (NODE_H + ROW_GAP) + 32;
 
   // ---- SVG ----
-  const svg = d3.select('#graph-container').append('svg')
-    .attr('width', svgW).attr('height', svgH);
+  // The map is laid out at its natural size (svgW x svgH). The viewBox lets
+  // it scale down to the width of its container without changing any
+  // coordinate below. It never scales up, and never below MIN_SCALE, where
+  // the smallest labels on a job card stop being readable: a map that
+  // needs less than that scrolls sideways instead.
+  const MIN_SCALE = 0.75;
+  const graphEl = document.getElementById('graph-container');
+  const svg = d3.select(graphEl).append('svg')
+    .attr('viewBox', `0 0 ${svgW} ${svgH}`)
+    .attr('preserveAspectRatio', 'xMinYMin meet')
+    .attr('width', svgW).attr('height', svgH)
+    .style('max-width', svgW + 'px')
+    .style('min-width', Math.ceil(svgW * MIN_SCALE) + 'px');
+
+  // Sideways scroll cue (see #graph-container in the stylesheet).
+  function updateScrollCue() {
+    const hidden = graphEl.scrollWidth - graphEl.clientWidth;
+    graphEl.classList.toggle('more-left', graphEl.scrollLeft > 1);
+    graphEl.classList.toggle('more-right', hidden - graphEl.scrollLeft > 1);
+  }
+  graphEl.addEventListener('scroll', updateScrollCue, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(updateScrollCue).observe(graphEl);
+  else window.addEventListener('resize', updateScrollCue);
+  updateScrollCue();
 
   // Arrowhead
   svg.append('defs').append('marker')
@@ -1551,6 +1601,27 @@ _VIEWER_JS = r"""
       .classed('highlight', e => e.from === activeJob || e.to === activeJob);
     renderJobDetail(activeJob);
     setView('detail');
+    revealNode(activeJob);
+  }
+
+  // A job picked from the findings list can be outside the visible part of
+  // a map that scrolls. Bring it into view, moving no further than needed.
+  function revealNode(id) {
+    const el = d3.selectAll('.node').filter(d => d.id === id).node();
+    if (!el) return;
+    const pad = 24;
+    const r = el.getBoundingClientRect();
+    const box = graphEl.getBoundingClientRect();
+    const right = box.left + graphEl.clientWidth;
+    const bottom = box.top + graphEl.clientHeight;
+    let dx = 0, dy = 0;
+    if (r.left < box.left + pad) dx = r.left - box.left - pad;
+    else if (r.right > right - pad) dx = r.right - right + pad;
+    if (r.top < box.top + pad) dy = r.top - box.top - pad;
+    else if (r.bottom > bottom - pad) dy = r.bottom - bottom + pad;
+    if (!dx && !dy) return;
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    graphEl.scrollBy({ left: dx, top: dy, behavior: calm ? 'auto' : 'smooth' });
   }
 
   function deselectJob() {
