@@ -544,6 +544,59 @@ def test_header_keeps_the_full_name_when_the_heading_is_cut() -> None:
     assert _header_outline(out).attrs["h1"]["title"] == report.pipeline_name
 
 
+# ---------------------------------------------------------------------------
+# Pipeline map sizing. The map was drawn at a fixed pixel size, so three
+# columns (976px) did not fit beside the findings panel on a 1280px window
+# and the last column was cut off with nothing to show that it scrolled.
+# The map now scales to its container. As with the header, these tests hold
+# the pieces that make it work; landing/scripts/build-screenshots.mjs checks
+# the real layout in a browser.
+# ---------------------------------------------------------------------------
+
+def test_map_scales_to_its_container() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    # A viewBox at the natural size, so scaling changes no coordinate.
+    assert ".attr('viewBox', `0 0 ${svgW} ${svgH}`)" in out
+    svg_rule = _css_rule(out, "#graph-container svg")
+    assert "width: 100%" in svg_rule and "height: auto" in svg_rule
+    # Never larger than drawn.
+    assert ".style('max-width', svgW + 'px')" in out
+
+
+def test_map_stops_shrinking_at_a_readable_size() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    m = re.search(r"const MIN_SCALE = ([0-9.]+);", out)
+    assert m, "MIN_SCALE not set"
+    # Job card labels are 9.5px to 13px. Below about 0.7 the small ones
+    # drop under 7px; the floor must stay above that and below full size.
+    assert 0.7 <= float(m.group(1)) < 1
+    assert ".style('min-width', Math.ceil(svgW * MIN_SCALE) + 'px')" in out
+
+
+def test_map_shows_when_it_scrolls_sideways() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    assert "classList.toggle('more-right'" in out
+    assert "classList.toggle('more-left'" in out
+    assert "--fade-right: 56px" in _css_rule(out, "#graph-container.more-right")
+    assert "--fade-left: 56px" in _css_rule(out, "#graph-container.more-left")
+    assert "mask-image" in _css_rule(out, "#graph-container")
+    # A scrollbar that does not hide itself.
+    assert "#graph-container::-webkit-scrollbar-thumb" in out
+
+
+def test_selecting_a_job_brings_it_into_view() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    select_job = out[out.index("function selectJob(id)"):out.index("function revealNode(id)")]
+    assert "revealNode(activeJob);" in select_job
+
+
+def test_printed_map_fits_the_page() -> None:
+    out = html_interactive.render(_basic_report(jobs=[Job(name="a")]))
+    printed = out[out.index("@media print"):]
+    assert "#graph-container svg { background: #fff; min-width: 0 !important; }" in printed
+    assert "mask-image: none !important" in printed
+
+
 def test_findings_sidebar_present() -> None:
     out = html_interactive.render(_basic_report(jobs=[Job(name="build")]))
     assert 'id="side-panel"' in out

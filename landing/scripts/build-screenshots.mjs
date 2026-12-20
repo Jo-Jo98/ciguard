@@ -86,6 +86,37 @@ async function assertHeaderIntact(page, shot) {
   }
 }
 
+// The same screenshot once showed the pipeline map with its last column
+// cut off behind the findings panel: the map was drawn at a fixed size
+// wider than the space beside the panel. The report now scales the map to
+// fit. This check fails the build if a job card in a published screenshot
+// is cut at either side, unless the report says so itself by showing its
+// scroll cue (a pipeline too wide to fit at a readable size).
+async function assertMapVisible(page, shot) {
+  const problems = await page.evaluate(() => {
+    const area = document.getElementById("graph-container");
+    if (!area) return [];
+    const box = area.getBoundingClientRect();
+    const right = box.left + area.clientWidth;
+    const cued = area.classList.contains("more-left") || area.classList.contains("more-right");
+    const found = [];
+    for (const node of area.querySelectorAll(".node")) {
+      const r = node.getBoundingClientRect();
+      if ((r.right > right + 0.5 || r.left < box.left - 0.5) && !cued) {
+        const name = node.querySelector("text.title")?.textContent || "?";
+        found.push(`job card "${name}" is cut off with no scroll cue`);
+      }
+    }
+    return found;
+  });
+  if (problems.length) {
+    throw new Error(
+      `${shot.source}: pipeline map is broken at the screenshot width:\n  ` +
+      problems.join("\n  "),
+    );
+  }
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
 
@@ -120,6 +151,7 @@ async function main() {
       // map renders nodes after a layout pass that fires post-load.
       await page.waitForTimeout(500);
       await assertHeaderIntact(page, shot);
+      await assertMapVisible(page, shot);
       await page.screenshot({
         path: out,
         fullPage: false,
