@@ -678,11 +678,7 @@ def rule_gha_run_003(wf: Workflow) -> List[Finding]:
     )
 
     for job in wf.jobs:
-        labels: List[str] = []
-        if isinstance(job.runs_on, str):
-            labels = [job.runs_on]
-        elif isinstance(job.runs_on, list):
-            labels = [str(x) for x in job.runs_on]
+        labels: List[str] = job.runner_labels()
 
         if "self-hosted" not in labels:
             continue

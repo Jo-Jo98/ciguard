@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from ciguard.analyzer.engine import AnalysisEngine
 from ciguard.parser.github_actions import (
     GitHubActionsParser,
     detect_format,
@@ -203,3 +204,82 @@ class TestEdgeCases:
         # is introduced (no circular import or accidental shared state).
         p = GitLabCIParser().parse_file(GITLAB_FIXTURES / "good_pipeline.yml")
         assert p.stages
+
+
+# ---------------------------------------------------------------------------
+# Values that GitHub accepts and the parser refused (up to 0.12.1)
+#
+# The model took a boolean, a number or text where GitHub also takes
+# another type or an expression. One such line made the scan stop with a
+# validation error, so the workflow got no report at all.
+# ---------------------------------------------------------------------------
+
+_WORKFLOW = """\
+name: x
+on: push
+permissions:
+  contents: read
+jobs:
+  t:
+{job}
+    steps:
+      - run: echo hi
+{step}
+"""
+
+
+def _scan_workflow(text: str, tmp_path: Path):
+    path = tmp_path / "workflow.yml"
+    path.write_text(text, encoding="utf-8")
+    engine = AnalysisEngine(enable_sca=False, external_engines=False)
+    return engine.analyse(gha_parser.parse_file(path), pipeline_name=path.name)
+
+
+def _rule_ids(report) -> set:
+    return {f.rule_id for f in report.findings}
+
+
+@pytest.mark.parametrize("job,step", [
+    ("    runs-on: ubuntu-24.04\n    continue-on-error: ${{ matrix.experimental }}", ""),
+    ("    runs-on: ubuntu-24.04", "        continue-on-error: ${{ matrix.experimental }}"),
+    ("    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ fromJSON(vars.TIMEOUT) }}", ""),
+    ("    runs-on: ubuntu-24.04\n    timeout-minutes: 0.5", ""),
+    ("    runs-on: ubuntu-24.04\n    if: false", ""),
+    ("    runs-on: ubuntu-24.04", "        if: true"),
+    ("    runs-on: ubuntu-24.04", "        name: 123"),
+    ("    runs-on: ubuntu-24.04\n    name: 2024", ""),
+    ("    runs-on:\n      group: big-runners\n      labels: [linux]", ""),
+    ("    runs-on: ubuntu-24.04\n    strategy: ${{ fromJSON(needs.plan.outputs.matrix) }}", ""),
+    ("    runs-on: ubuntu-24.04", "        working-directory: 1"),
+], ids=[
+    "job-continue-on-error-expression", "step-continue-on-error-expression",
+    "timeout-expression", "timeout-fraction", "job-if-false", "step-if-true",
+    "step-name-number", "job-name-number", "runs-on-group", "strategy-expression",
+    "working-directory-number",
+])
+def test_valid_workflow_values_are_readable(job, step, tmp_path):
+    # Each of these made ciguard 0.12.1 stop with a validation error, so
+    # the whole workflow went without a report.
+    report = _scan_workflow(_WORKFLOW.format(job=job, step=step), tmp_path)
+    assert report.platform == "github-actions"
+
+
+def test_if_false_stays_false(tmp_path):
+    path = tmp_path / "w.yml"
+    path.write_text(_WORKFLOW.format(job="    runs-on: ubuntu-24.04\n    if: false", step="        if: true"))
+    workflow = gha_parser.parse_file(path)
+    assert workflow.jobs[0].if_condition == "false"
+    assert workflow.jobs[0].steps[0].if_condition == "true"
+
+
+def test_runner_group_narrows_a_self_hosted_runner(tmp_path):
+    bare = _WORKFLOW.format(job="    runs-on:\n      labels: [self-hosted]", step="")
+    grouped = _WORKFLOW.format(job="    runs-on:\n      group: release\n      labels: [self-hosted]", step="")
+    assert "GHA-RUN-003" in _rule_ids(_scan_workflow(bare, tmp_path))
+    assert "GHA-RUN-003" not in _rule_ids(_scan_workflow(grouped, tmp_path))
+
+
+def test_runner_labels_that_are_not_a_list(tmp_path):
+    # Not valid for GitHub, but one odd value must not stop the scan.
+    report = _scan_workflow(_WORKFLOW.format(job="    runs-on:\n      labels: 7", step=""), tmp_path)
+    assert report.platform == "github-actions"

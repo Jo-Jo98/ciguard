@@ -47,7 +47,7 @@ class GitHubActionsParser:
         on_value = data.get("on", data.get(True, {}))
 
         wf = Workflow(
-            name=data.get("name"),
+            name=self._opt_str(data.get("name")),
             on=on_value if on_value is not None else {},
             permissions=data.get("permissions"),
             env=self._coerce_str_map(data.get("env", {})),
@@ -74,20 +74,20 @@ class GitHubActionsParser:
     def _parse_job(self, job_id: str, data: Dict[str, Any]) -> Job:
         return Job(
             id=job_id,
-            name=data.get("name"),
-            **{"runs-on": data.get("runs-on", "ubuntu-latest")},
+            name=self._opt_str(data.get("name")),
+            **{"runs-on": self._runs_on(data.get("runs-on", "ubuntu-latest"))},
             needs=self._coerce_str_list(data.get("needs", [])),
-            **{"if": data.get("if")},
+            **{"if": self._opt_str(data.get("if"))},
             permissions=data.get("permissions"),
             environment=data.get("environment"),
             env=self._coerce_str_map(data.get("env", {})),
             steps=self._parse_steps(data.get("steps", [])),
             container=data.get("container"),
             services=self._coerce_services(data.get("services", {})),
-            strategy=data.get("strategy"),
-            **{"timeout-minutes": data.get("timeout-minutes")},
-            **{"continue-on-error": data.get("continue-on-error")},
-            uses=data.get("uses"),
+            strategy=self._dict_or_str(data.get("strategy")),
+            **{"timeout-minutes": self._number_or_str(data.get("timeout-minutes"))},
+            **{"continue-on-error": self._bool_or_str(data.get("continue-on-error"))},
+            uses=self._opt_str(data.get("uses")),
             secrets=data.get("secrets"),
         )
 
@@ -103,21 +103,62 @@ class GitHubActionsParser:
             if not isinstance(s, dict):
                 continue
             steps.append(Step(
-                name=s.get("name"),
-                run=s.get("run"),
-                uses=s.get("uses"),
+                name=self._opt_str(s.get("name")),
+                run=self._opt_str(s.get("run")),
+                uses=self._opt_str(s.get("uses")),
                 **{"with": self._coerce_any_map(s.get("with", {}))},
                 env=self._coerce_str_map(s.get("env", {})),
-                **{"if": s.get("if")},
-                shell=s.get("shell"),
-                **{"working-directory": s.get("working-directory")},
-                **{"continue-on-error": s.get("continue-on-error")},
+                **{"if": self._opt_str(s.get("if"))},
+                shell=self._opt_str(s.get("shell")),
+                **{"working-directory": self._opt_str(s.get("working-directory"))},
+                **{"continue-on-error": self._bool_or_str(s.get("continue-on-error"))},
             ))
         return steps
 
     # ------------------------------------------------------------------
     # Coercion helpers
+    #
+    # YAML gives a typed value where GitHub Actions takes text or an
+    # expression: `if: false` is a boolean, `name: 2024` a number,
+    # `continue-on-error: ${{ matrix.experimental }}` a string where the
+    # model had a boolean. GitHub runs all of these. Up to v0.12.1 each
+    # one failed model validation and the whole workflow was reported as
+    # unreadable. These helpers give the model a value it accepts.
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _opt_str(v: Any) -> Any:
+        """Text for a field that holds text. A boolean is written the way
+        YAML writes it (`false`), so an `if: false` still reads as false."""
+        if v is None or isinstance(v, str):
+            return v
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, (int, float)):
+            return str(v)
+        return None
+
+    @staticmethod
+    def _bool_or_str(v: Any) -> Any:
+        return v if isinstance(v, (bool, str)) else None
+
+    @staticmethod
+    def _number_or_str(v: Any) -> Any:
+        if isinstance(v, bool):
+            return None
+        return v if isinstance(v, (int, float, str)) else None
+
+    @staticmethod
+    def _dict_or_str(v: Any) -> Any:
+        return v if isinstance(v, (dict, str)) else None
+
+    @staticmethod
+    def _runs_on(v: Any) -> Any:
+        if isinstance(v, (str, dict)):
+            return v
+        if isinstance(v, list):
+            return [str(x) for x in v]
+        return "ubuntu-latest" if v is None else str(v)
 
     @staticmethod
     def _coerce_str_list(v: Any) -> List[str]:

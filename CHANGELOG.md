@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - One `overrides` entry forces `css-what` to 8.1.0 or later. svgo, which Astro depends on, still asks for css-what 7, and every 7.x release carries three advisories. The site never runs svgo; svgo's output on test SVGs is byte-identical with either version. `landing/README.md` says when to drop the override.
   - Astro 7 needs Node 22.23.4 or later. The deploy workflow now uses Node 24.
 
+### Fixed
+
+- **A valid GitHub Actions workflow could be unreadable to ciguard.** The model took a boolean, a number or text where GitHub also takes another type or an expression, and one such line made the scan end with a validation error (exit 1, no report). All of these now parse: `if: false` and `if: true`, `continue-on-error: ${{ matrix.experimental }}`, `timeout-minutes: ${{ ... }}` or a fraction, `strategy: ${{ fromJSON(...) }}`, `runs-on:` with a `group:`, and a number as a job or step `name:`. GHA-RUN-003 reads the labels of the `group:` form.
+
 ### Dependencies and CI
 
 - **PyPI is now the last publish step of a release.** The package was uploaded beside the container build, so a failure in the image steps left a release half published, as happened with 0.12.0. A version on PyPI cannot be replaced; a GHCR tag can. The `pypi` job now waits for the image to build, be signed and pass its scan.
