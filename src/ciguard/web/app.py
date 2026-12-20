@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from ciguard import __version__
 from ciguard.analyzer.engine import AnalysisEngine
 from ciguard.parser.github_actions import parse_file as auto_parse_file
 from ciguard.parser.gitlab_parser import GitLabCIParser
@@ -167,7 +168,7 @@ def api_report_html(scan_id: str):
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def ui_upload(request: Request):
     # Starlette 1.x: request is first positional arg, then name, then context
-    return templates.TemplateResponse(request, "upload.html", {})
+    return templates.TemplateResponse(request, "upload.html", {"version": __version__})
 
 
 @app.get("/report/{scan_id}", response_class=HTMLResponse, include_in_schema=False,
