@@ -137,6 +137,12 @@ class TestUI:
         assert r.status_code == 200
         assert "ciguard" in r.text
 
+    def test_upload_page_shows_the_installed_version(self):
+        # The footer said "v0.3.0" from 0.3 to 0.12.1. It now comes from
+        # the package, so it cannot fall behind again.
+        from ciguard import __version__
+        assert f"ciguard v{__version__}" in client.get("/").text
+
     def test_results_page(self):
         r = client.get("/report/test-scan-id")
         assert r.status_code == 200

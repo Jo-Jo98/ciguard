@@ -32,6 +32,7 @@ Findings, grades and exit codes change for pipelines that scanned clean before. 
 - **`image: $SOME_IMAGE` was reported as unpinned whatever the variable held.** PIPE-001 now reads the variable from `variables:` (job first, then pipeline) and judges the image it stands for. A variable that the file does not define is set in project or group settings; the file does not say which image runs, so nothing is reported.
 - **A valid GitHub Actions workflow could be unreadable to ciguard.** The model took a boolean, a number or text where GitHub also takes another type or an expression, and one such line made the scan end with a validation error (exit 1, no report). All of these now parse: `if: false` and `if: true`, `continue-on-error: ${{ matrix.experimental }}`, `timeout-minutes: ${{ ... }}` or a fraction, `strategy: ${{ fromJSON(...) }}`, `runs-on:` with a `group:`, and a number as a job or step `name:`. GHA-RUN-003 reads the labels of the `group:` form.
 - **The pin findings named an image that could not be pulled.** SCA-PIN-001 and SCA-PIN-002 wrote `trivy` for `aquasec/trivy:latest` in their text and in the `docker pull` command they suggest. They now write the full repository name.
+- **The web upload page printed "ciguard v0.3.0" whatever version was installed.** Its footer now prints the installed version.
 
 ### Added
 
@@ -69,7 +70,12 @@ Limits of the new rules, so that their silence is not read as a pass:
 
 Checked against real pipelines: the 17 public GitLab CI files and 14 public Jenkinsfiles of the validation corpus, scanned before and after with SCA off. GitLab: 12 new findings (5 PIPE-006, 4 IAM-004, 3 RUN-004), no new High, no grade change; 5 RUN-003 findings changed evidence. Jenkins: no new finding.
 
-Rule counts: GitLab CI 19 to 25, GitHub Actions 15 to 21, Jenkins 7 to 13, 67 with the SCA rules. Four entries added to the compliance mapping (`SCAN_NOT_ENFORCED`, `TEST_NOT_ENFORCED`, `MUTABLE_RELEASE_TAG`, `HOST_NOT_VERIFIED`); each says in `compliance.py` which controls it cites and why. Scan time is unchanged on ordinary files (a 500-job pipeline: 197 ms before, 203 ms after): each shell line is tokenised once for all rules. Files of 1 to 5 MB written to be costly (expressions and command substitutions that are never closed, a line continued for ever, one line of 5 MB) scan in the time they take on 0.12.1. Test count: 1263 to 1597.
+Rule counts: GitLab CI 19 to 25, GitHub Actions 15 to 21, Jenkins 7 to 13, 67 with the SCA rules. Four entries added to the compliance mapping (`SCAN_NOT_ENFORCED`, `TEST_NOT_ENFORCED`, `MUTABLE_RELEASE_TAG`, `HOST_NOT_VERIFIED`); each says in `compliance.py` which controls it cites and why. Scan time is unchanged on ordinary files (a 500-job pipeline: 197 ms before, 203 ms after): each shell line is tokenised once for all rules. Files of 1 to 5 MB written to be costly (expressions and command substitutions that are never closed, a line continued for ever, one line of 5 MB) scan in the time they take on 0.12.1. Test count: 1263 to 1598.
+
+### Documentation
+
+- `SECURITY.md` named 0.1.x as the supported version. It now names 0.13.x, as its own policy says: only the latest minor release gets security fixes.
+- `USAGE.md` and the web upload page stated 19 rules. They now state 67, and the platform paragraph in `USAGE.md` describes the three platforms as they are.
 
 ### Dependencies and CI
 

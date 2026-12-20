@@ -230,7 +230,7 @@ Drag-and-drop a YAML file, get a live report. Useful for show-and-tell, one-off 
 
 ## Going further: organisational policies
 
-The 19 built-in rules cover universal misconfigurations. For org-specific requirements ("we never deploy on Fridays," "all images must come from our internal registry," "every prod deploy job must have at least two reviewers"), drop YAML policy files in a folder:
+The 67 built-in rules cover universal misconfigurations. For org-specific requirements ("we never deploy on Fridays," "all images must come from our internal registry," "every prod deploy job must have at least two reviewers"), drop YAML policy files in a folder:
 
 ```yaml
 # policies/internal-registry-only.yml
@@ -259,7 +259,7 @@ Honest scoping helps:
 - **Not a runtime tool.** `ciguard` reads YAML — it does not observe your runners, monitor traffic, or scan running containers. Pair it with a runtime tool (Falco, Datadog) for full coverage.
 - **Not an application SAST tool.** Bandit, Semgrep, and friends scan your application code. `ciguard` scans the *pipeline configuration that builds and deploys your application*. They are complementary, not alternatives.
 - **Not a secret rotator.** It detects hardcoded secrets, names them, and tells you to remove them. Rotation is on you (or your secret manager).
-- **GitLab CI and GitHub Actions today.** Jenkins (Declarative) and SARIF output are scoped for v0.3. The two supported platforms have different rule depth: GitLab CI ships 19 rules + 7 built-in policies, GitHub Actions ships 7 rules (the highest-value supply-chain / IAM / runner / deploy-governance checks); GHA-specific built-in policies and additional matrix-aware rules are on the v0.2.x roadmap.
+- **Three platforms, at different depth.** GitLab CI has 25 rules, GitHub Actions 21 and Jenkins 13 (Declarative and node-style Scripted pipelines), and 8 component rules (end of life, pinning, known advisories) apply to all three. Free-form Scripted Jenkins pipelines are not modelled; the CLI warns when it meets one.
 
 ---
 
