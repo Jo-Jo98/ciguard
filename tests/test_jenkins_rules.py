@@ -183,11 +183,12 @@ class TestEngineIntegration:
         # Multiple findings expected from the bad fixture.
         assert report.summary["total"] >= 8
         assert report.risk_score.overall < 100
-        # All six v0.4 rule families should fire.
+        # All six v0.4 rule families should fire, and the Deploy stage
+        # has no approval before it (JKN-DEP-001).
         rule_ids = {f.rule_id for f in report.findings}
         assert rule_ids == {
             "JKN-PIPE-001", "JKN-IAM-001", "JKN-RUN-001",
-            "JKN-RUN-002", "JKN-SC-001", "JKN-SC-002",
+            "JKN-RUN-002", "JKN-SC-001", "JKN-SC-002", "JKN-DEP-001",
         }
 
     def test_good_fixture_is_clean(self):

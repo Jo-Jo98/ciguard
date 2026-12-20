@@ -67,6 +67,11 @@ class Job(BaseModel):
     stage: Optional[str] = "test"
     image: Optional[str] = None
     services: List[str] = Field(default_factory=list)
+    # Variables set on the services themselves (`services: - name: ...
+    # variables: {...}`), and their `command:` / `entrypoint:` words, all
+    # services together.
+    service_variables: Dict[str, str] = Field(default_factory=dict)
+    service_args: List[str] = Field(default_factory=list)
     script: List[str] = Field(default_factory=list)
     before_script: List[str] = Field(default_factory=list)
     after_script: List[str] = Field(default_factory=list)
@@ -157,6 +162,8 @@ class Pipeline(BaseModel):
     variables: Dict[str, str] = Field(default_factory=dict)
     image: Optional[str] = None
     services: List[str] = Field(default_factory=list)
+    service_variables: Dict[str, str] = Field(default_factory=dict)
+    service_args: List[str] = Field(default_factory=list)
     before_script: List[str] = Field(default_factory=list)
     after_script: List[str] = Field(default_factory=list)
     cache: Optional[Any] = None

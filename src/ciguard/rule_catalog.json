@@ -75,6 +75,33 @@
     "sample_location": "global",
     "severity": "Low"
   },
+  "ART-004": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32",
+        "A.8.9"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "ID.RA-07"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "The pipeline pushes an image with the tag `latest` and never pushes that image under a tag that does not move, such as the commit SHA or a version. The next push moves `latest` to a new image. No tag then ties a stored image to a commit, so the tag cannot show which build is in production or bring back the last good one.",
+    "name": "Image Pushed With a Mutable Tag Only",
+    "platforms": [
+      "gitlab-ci",
+      "cross-platform"
+    ],
+    "remediation": "Push the image under a tag that does not move, for example `$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA`, and release by that tag or by digest. Keep `latest` as a second tag if something needs it.",
+    "rule_id": "ART-004",
+    "sample_evidence": "docker push registry.example.com/myapp:latest",
+    "sample_location": "build",
+    "severity": "Medium"
+  },
   "DEP-001": {
     "category": "Deployment Governance",
     "compliance": {
@@ -128,6 +155,32 @@
     "sample_evidence": "Production jobs: ['deploy_prod'], none have when: manual",
     "sample_location": "deploy_prod",
     "severity": "High"
+  },
+  "GHA-ART-001": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32",
+        "A.8.9"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "ID.RA-07"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "The workflow pushes an image with the tag `latest` and never pushes that image under a tag that does not move, such as the commit SHA or a version. The next push moves `latest` to a new image. No tag then ties a stored image to a commit, so the tag cannot show which build is in production or bring back the last good one.",
+    "name": "Image Pushed With a Mutable Tag Only",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Push the image under a tag that does not move, for example `ghcr.io/<owner>/<image>:${{ github.sha }}`, and release by that tag or by digest. Keep `latest` as a second tag if something needs it.",
+    "rule_id": "GHA-ART-001",
+    "sample_evidence": "docker push \"$image:latest\"",
+    "sample_location": "jobs.store.steps[1]",
+    "severity": "Medium"
   },
   "GHA-DEP-001": {
     "category": "Deployment Governance",
@@ -260,6 +313,59 @@
     "sample_evidence": "uses: actions/checkout@v4 (persist-credentials not false)",
     "sample_location": "jobs.build.steps[0]",
     "severity": "High"
+  },
+  "GHA-IAM-007": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`docker login` gets the password as an argument (`-p` or `--password`). Other processes on the runner can read a command line. The secret keeps the password out of the file; the command line puts it back in view. Docker itself warns about this form.",
+    "name": "Registry Password on the Command Line",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Give the password on standard input, not as an argument, for example `echo \"$REGISTRY_PASSWORD\" | docker login --username \"$REGISTRY_USER\" --password-stdin <registry>`. Put the secret in an `env:` of the step, not in the command.",
+    "rule_id": "GHA-IAM-007",
+    "sample_evidence": "docker login ghcr.io -u \"$GITHUB_ACTOR\" -p \"$REGISTRY_TOKEN\"",
+    "sample_location": "jobs.store.steps[1]",
+    "severity": "Medium"
+  },
+  "GHA-IAM-008": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.8.2",
+        "A.8.3"
+      ],
+      "nist": [
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.3"
+      ]
+    },
+    "description": "The workflow-level `env:` block sets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` from secrets, so each of the 4 jobs, and each action and tool that a job runs, can read them. A job that is taken over (through a build script or a third-party action) then holds a secret that it never needed. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` are long-lived cloud keys: they stay valid until someone changes it.",
+    "name": "Secret Given to Every Job",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Move each one to the `env:` of the step, or the job, that uses it. Better, stop storing the cloud key: use OpenID Connect (`permissions: id-token: write` and the cloud provider's login action) to get credentials that last for one job.",
+    "rule_id": "GHA-IAM-008",
+    "sample_evidence": "env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY",
+    "sample_location": "env",
+    "severity": "Medium"
   },
   "GHA-PIPE-001": {
     "category": "Pipeline Integrity",
@@ -395,6 +501,85 @@
     "sample_evidence": "on: contains workflow_run",
     "sample_location": "on.workflow_run",
     "severity": "High"
+  },
+  "GHA-PIPE-006": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.8",
+        "A.8.29"
+      ],
+      "nist": [
+        "ID.RA-06",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC7.1",
+        "CC8.1"
+      ]
+    },
+    "description": "A security scan runs at `jobs.check.steps[3]`, but `continue-on-error: true` on the step lets the workflow go on when it fails. When the scan finds a vulnerability, the workflow goes on as if the scan passed. A scan that cannot stop a release is a report, not a control.",
+    "name": "Security Scan Result Ignored",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Remove `continue-on-error: true` from the step, so that a failed scan stops the workflow. To accept one known finding, use the scanner's own ignore file, with a reason and an end date, and not a pass for every result.",
+    "rule_id": "GHA-PIPE-006",
+    "sample_evidence": "continue-on-error: true (step \"Scan the image\")",
+    "sample_location": "jobs.check.steps[3]",
+    "severity": "Medium"
+  },
+  "GHA-PIPE-007": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "Tests run at `jobs.check.steps[2]`, but `continue-on-error: true` on the step lets the workflow go on when it fails. When a test fails, the workflow goes on as if it passed.",
+    "name": "Test Result Ignored",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Remove `continue-on-error: true` from the step, so that a failed test stops the workflow. If one test is unreliable, skip that one test and keep the rest.",
+    "rule_id": "GHA-PIPE-007",
+    "sample_evidence": "continue-on-error: true (step \"Test the site\")",
+    "sample_location": "jobs.check.steps[2]",
+    "severity": "Low"
+  },
+  "GHA-PIPE-008": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.5",
+        "A.8.20"
+      ],
+      "nist": [
+        "PR.AA-03",
+        "PR.DS-02"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC6.7"
+      ]
+    },
+    "description": "A script runs SSH with the host key check turned off (`StrictHostKeyChecking=no`). The client then accepts any machine that answers at that address. A machine in the network path can pose as the server and take the commands and the files that are sent.",
+    "name": "SSH Host Identity Not Checked",
+    "platforms": [
+      "github-actions"
+    ],
+    "remediation": "Turn the check back on. Store the server's public host key as a secret or a repository variable and write it to `~/.ssh/known_hosts` before the connection. Do not get the key with `ssh-keyscan` in the same job: that trusts whichever machine answers.",
+    "rule_id": "GHA-PIPE-008",
+    "sample_evidence": "ssh -o StrictHostKeyChecking=no deploy@shop.example.com \"docker pull ghcr.io/example/shop:latest && docker restart shop\"",
+    "sample_location": "jobs.release.steps[0]",
+    "severity": "Medium"
   },
   "GHA-RUN-002": {
     "category": "Runner Security",
@@ -614,6 +799,85 @@
     "sample_location": "global.variables",
     "severity": "Medium"
   },
+  "IAM-004": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`docker login` gets the job's own token as an argument (`-p` or `--password`). Other processes on the runner can read a command line. The token stops working when the job ends, so the time it can be misused is short. Docker itself warns about this form.",
+    "name": "Registry Password on the Command Line",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Give the password on standard input, not as an argument, for example `echo \"$REGISTRY_PASSWORD\" | docker login --username \"$REGISTRY_USER\" --password-stdin <registry>`.",
+    "rule_id": "IAM-004",
+    "sample_evidence": "docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY",
+    "sample_location": "build-and-push",
+    "severity": "Low"
+  },
+  "JKN-ART-001": {
+    "category": "Artifact Handling",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32",
+        "A.8.9"
+      ],
+      "nist": [
+        "PR.PS-01",
+        "ID.RA-07"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "The build pushes an image with the tag `latest` and never pushes that image under a tag that does not move, such as the commit SHA or a version. The next push moves `latest` to a new image. No tag then ties a stored image to a commit, so the tag cannot show which build is in production or bring back the last good one.",
+    "name": "Image Pushed With a Mutable Tag Only",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Push the image under a tag that does not move, for example `\"$IMAGE:$GIT_COMMIT\"`, and release by that tag or by digest. Keep `latest` as a second tag if something needs it.",
+    "rule_id": "JKN-ART-001",
+    "sample_evidence": "docker push \"$IMAGE:latest\"",
+    "sample_location": "stage[Store].steps",
+    "severity": "Medium"
+  },
+  "JKN-DEP-001": {
+    "category": "Deployment Governance",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.AA-05"
+      ],
+      "soc2": [
+        "CC8.1",
+        "CC7.1"
+      ]
+    },
+    "description": "Stage `Deploy` is named like a release, and no `input` step comes before its work. The Jenkinsfile puts no person in the path: every build that gets this far releases. An approval that is held outside the file is not seen here. The stage has no `when` condition either, so in a multibranch job a build of any branch releases.",
+    "name": "Release Stage Without Approval",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Add an `input` directive to the stage, for example `input { message 'Release to production?'; submitter 'release-managers' }`. Name a `submitter`: without one, anyone who may build the job may approve. Limit the stage to the release branch with `when { beforeInput true; branch 'main' }`. Without `beforeInput true`, Jenkins asks for the approval before it reads the condition, on every branch. Set `agent none` at the top of the pipeline and give each stage its own agent, so that a build that waits for an answer does not hold an executor.",
+    "rule_id": "JKN-DEP-001",
+    "sample_evidence": "stage 'Deploy': no input step, no when condition",
+    "sample_location": "stage[Deploy]",
+    "severity": "High"
+  },
   "JKN-IAM-001": {
     "category": "Identity & Access",
     "compliance": {
@@ -640,6 +904,33 @@
     "sample_evidence": "API_TOKEN = '<redacted, 29 chars>'",
     "sample_location": "pipeline.environment",
     "severity": "Critical"
+  },
+  "JKN-IAM-002": {
+    "category": "Identity & Access",
+    "compliance": {
+      "iso_27001": [
+        "A.5.17",
+        "A.8.24"
+      ],
+      "nist": [
+        "PR.AA-01",
+        "PR.DS-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.7"
+      ]
+    },
+    "description": "`docker login` gets the password as an argument (`-p` or `--password`). Other processes on the agent can read a command line. `withCredentials` keeps the password out of the file; the command line puts it back in view. Docker itself warns about this form.",
+    "name": "Registry Password on the Command Line",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Give the password on standard input, not as an argument, for example `echo \"$REGISTRY_PASSWORD\" | docker login --username \"$REGISTRY_USER\" --password-stdin <registry>`. Keep the `sh` step in single quotes, so that the shell and not Groovy reads the variable.",
+    "rule_id": "JKN-IAM-002",
+    "sample_evidence": "docker login registry.example.com -u \"$REG_USER\" -p \"$REG_PASS\"",
+    "sample_location": "stage[Store].steps",
+    "severity": "Medium"
   },
   "JKN-LIB-001": {
     "category": "Pipeline Integrity",
@@ -692,6 +983,85 @@
     "sample_evidence": "agent docker image: maven:latest",
     "sample_location": "stage[Build].agent",
     "severity": "High"
+  },
+  "JKN-PIPE-002": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.8",
+        "A.8.29"
+      ],
+      "nist": [
+        "ID.RA-06",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC7.1",
+        "CC8.1"
+      ]
+    },
+    "description": "A security scan runs at `stage[Check].steps`, but the command is followed by `|| true`, which throws its exit status away. When the scan finds a vulnerability, the build goes on as if the scan passed. A scan that cannot stop a release is a report, not a control.",
+    "name": "Security Scan Result Ignored",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Remove `|| true` from the line, so that a failed scan stops the build. To accept one known finding, use the scanner's own ignore file, with a reason and an end date, and not a pass for every result.",
+    "rule_id": "JKN-PIPE-002",
+    "sample_evidence": "docker run --rm aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL \"$IMAGE:$GIT_COMMIT\" || true",
+    "sample_location": "stage[Check].steps",
+    "severity": "Medium"
+  },
+  "JKN-PIPE-003": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "Tests run at `stage[Check].steps`, but the command is followed by `|| true`, which throws its exit status away. When a test fails, the build goes on as if it passed.",
+    "name": "Test Result Ignored",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Remove `|| true` from the line, so that a failed test stops the build. If one test is unreliable, skip that one test and keep the rest.",
+    "rule_id": "JKN-PIPE-003",
+    "sample_evidence": "./tests/check_site.sh \"$IMAGE:$GIT_COMMIT\" || true",
+    "sample_location": "stage[Check].steps",
+    "severity": "Low"
+  },
+  "JKN-PIPE-004": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.5",
+        "A.8.20"
+      ],
+      "nist": [
+        "PR.AA-03",
+        "PR.DS-02"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC6.7"
+      ]
+    },
+    "description": "A script runs SSH with the host key check turned off (`StrictHostKeyChecking=no`). The client then accepts any machine that answers at that address. A machine in the network path can pose as the server and take the commands and the files that are sent.",
+    "name": "SSH Host Identity Not Checked",
+    "platforms": [
+      "jenkins"
+    ],
+    "remediation": "Turn the check back on. Keep a `known_hosts` file with the server's public host key as a Jenkins credential of kind Secret file, and give it to SSH with `-o UserKnownHostsFile=\"$KNOWN_HOSTS\"`. Do not get the key with `ssh-keyscan` in the same stage: that trusts whichever machine answers.",
+    "rule_id": "JKN-PIPE-004",
+    "sample_evidence": "ssh -o StrictHostKeyChecking=no deploy@shop.example.com \"docker pull $IMAGE:latest && docker restart shop\"",
+    "sample_location": "stage[Release].steps",
+    "severity": "Medium"
   },
   "JKN-RUN-001": {
     "category": "Runner Security",
@@ -884,6 +1254,85 @@
     "sample_location": "build",
     "severity": "High"
   },
+  "PIPE-005": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.8",
+        "A.8.29"
+      ],
+      "nist": [
+        "ID.RA-06",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC7.1",
+        "CC8.1"
+      ]
+    },
+    "description": "A security scan runs at `container-scan`, but `allow_failure: true` on the job lets the pipeline go on when it fails. When the scan finds a vulnerability, the pipeline goes on as if the scan passed. A scan that cannot stop a release is a report, not a control.",
+    "name": "Security Scan Result Ignored",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Remove `allow_failure: true` from the job, so that a failed scan stops the pipeline. To accept one known finding, use the scanner's own ignore file, with a reason and an end date, and not a pass for every result.",
+    "rule_id": "PIPE-005",
+    "sample_evidence": "allow_failure: true",
+    "sample_location": "container-scan",
+    "severity": "Medium"
+  },
+  "PIPE-006": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.32"
+      ],
+      "nist": [
+        "ID.RA-07",
+        "PR.PS-06"
+      ],
+      "soc2": [
+        "CC8.1"
+      ]
+    },
+    "description": "Tests run at `unit_tests`, but `allow_failure: true` on the job lets the pipeline go on when it fails. When a test fails, the pipeline goes on as if it passed.",
+    "name": "Test Result Ignored",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Remove `allow_failure: true` from the job, so that a failed test stops the pipeline. If one test is unreliable, skip that one test and keep the rest.",
+    "rule_id": "PIPE-006",
+    "sample_evidence": "allow_failure: true",
+    "sample_location": "unit_tests",
+    "severity": "Low"
+  },
+  "PIPE-007": {
+    "category": "Pipeline Integrity",
+    "compliance": {
+      "iso_27001": [
+        "A.8.5",
+        "A.8.20"
+      ],
+      "nist": [
+        "PR.AA-03",
+        "PR.DS-02"
+      ],
+      "soc2": [
+        "CC6.6",
+        "CC6.7"
+      ]
+    },
+    "description": "A script runs SSH with the host key check turned off (`StrictHostKeyChecking=no`). The client then accepts any machine that answers at that address. A machine in the network path can pose as the server and take the commands and the files that are sent.",
+    "name": "SSH Host Identity Not Checked",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Turn the check back on. Store the server's public host key in a CI/CD variable of type File and write it to `~/.ssh/known_hosts` before the connection, for example `mkdir -p ~/.ssh && cp \"$SSH_KNOWN_HOSTS\" ~/.ssh/known_hosts`. Do not get the key with `ssh-keyscan` in the same job: that trusts whichever machine answers.",
+    "rule_id": "PIPE-007",
+    "sample_evidence": "ssh -o StrictHostKeyChecking=no deploy@shop.example.com \"docker pull $IMAGE:latest && docker restart shop\"",
+    "sample_location": "release_production",
+    "severity": "Medium"
+  },
   "RUN-002": {
     "category": "Runner Security",
     "compliance": {
@@ -938,6 +1387,33 @@
     "rule_id": "RUN-003",
     "sample_evidence": "tags: ['shared']",
     "sample_location": "build",
+    "severity": "Medium"
+  },
+  "RUN-004": {
+    "category": "Runner Security",
+    "compliance": {
+      "iso_27001": [
+        "A.8.22",
+        "A.8.27"
+      ],
+      "nist": [
+        "PR.AA-05",
+        "PR.IR-01"
+      ],
+      "soc2": [
+        "CC6.1",
+        "CC6.6"
+      ]
+    },
+    "description": "The pipeline uses `docker:dind` and turns its TLS off (`DOCKER_TLS_CERTDIR: \"\"`). The Docker daemon then listens on TCP port 2375 with no encryption and no authentication. Any process that can reach the service on the job network can give that daemon orders, and the daemon runs privileged.",
+    "name": "Docker-in-Docker With TLS Turned Off",
+    "platforms": [
+      "gitlab-ci"
+    ],
+    "remediation": "Turn TLS back on: remove `DOCKER_TLS_CERTDIR: \"\"`, and set `DOCKER_TLS_CERTDIR: \"/certs\"` with `DOCKER_HOST: tcp://docker:2376`. The runner must also share the `/certs/client` volume with the job; GitLab's guide to Docker-in-Docker with TLS gives the runner settings for each executor. Better, build with Kaniko or Buildah, which need no Docker daemon.",
+    "rule_id": "RUN-004",
+    "sample_evidence": "DOCKER_TLS_CERTDIR: \"\"",
+    "sample_location": "global.variables",
     "severity": "Medium"
   },
   "SC-001": {
@@ -1039,12 +1515,12 @@
         "CC8.1"
       ]
     },
-    "description": "Image `node:latest` uses a mutable tag — the publisher can re-point `latest` to different content at any time. This is the supply-chain attack surface named by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited in the March 2025 tj-actions/changed-files incident.",
+    "description": "Image `node:latest` uses a mutable tag: the publisher can re-point `latest` to different content at any time. This is the supply-chain attack surface named by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited in the March 2025 tj-actions/changed-files incident.",
     "name": "Image Uses Mutable Tag",
     "platforms": [
       "cross-platform"
     ],
-    "remediation": "Pin `node` to a specific version, ideally with a digest. Resolve the current digest with `docker pull node:<version> && docker inspect node:<version> --format '{{.Id}}'`, then update the pipeline to `image: node:<version>@sha256:<digest>`. Automate digest updates with Renovate or Dependabot's docker ecosystem so you stay current without re-introducing a mutable reference.",
+    "remediation": "Pin `node` to a specific version, ideally with a digest. Resolve the current digest with `docker pull node:<version> && docker inspect node:<version> --format '{{.Id}}'`, then write `node:<version>@sha256:<digest>` on the `image:` line. Automate digest updates with Renovate or Dependabot's docker ecosystem so you stay current without re-introducing a mutable reference.",
     "rule_id": "SCA-PIN-002",
     "sample_evidence": "image: node:latest",
     "sample_location": "global.image",

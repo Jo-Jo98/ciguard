@@ -165,7 +165,7 @@ def _eol_finding(
         severity=severity,
         category=Category.SUPPLY_CHAIN,
         location=image.location,
-        evidence=f"image: {image.raw}  (cycle {cycle_id}, EOL {eol_date})",
+        evidence=f"{image.evidence}  (cycle {cycle_id}, EOL {eol_date})",
         remediation=(
             f"Upgrade `{image.name}` to a supported cycle. Consult "
             f"https://endoflife.date/{cycle.get('_product', image.name)} "
@@ -289,7 +289,7 @@ def rule_sca_pin_001(
             rule_id="SCA-PIN-001",
             name="Image Pinned by Tag, Not by Digest",
             description=(
-                f"Image `{image.name}:{image.tag}` is pinned by tag, not by "
+                f"Image `{image.repository}:{image.tag}` is pinned by tag, not by "
                 "digest. Tags are mutable in most container registries — "
                 "the publisher can re-point the same tag to different "
                 "content (intentionally or via account compromise). "
@@ -299,12 +299,12 @@ def rule_sca_pin_001(
             severity=Severity.LOW,
             category=Category.SUPPLY_CHAIN,
             location=image.location,
-            evidence=f"image: {image.raw}",
+            evidence=image.evidence,
             remediation=(
                 f"Resolve the current digest with `docker pull {image.raw} "
                 f"&& docker inspect {image.raw} --format '{{{{.Id}}}}'`, "
-                f"then update the pipeline to `image: {image.name}:"
-                f"{image.tag}@sha256:<digest>`. Automate digest updates "
+                f"then write `{image.repository}:{image.tag}@sha256:<digest>` "
+                f"{image.pin_target}. Automate digest updates "
                 "with Renovate or Dependabot's docker ecosystem rather "
                 "than hand-pinning."
             ),
@@ -360,23 +360,23 @@ def rule_sca_pin_002(
             continue          # versioned tag, even if not digest — SCA-PIN-001 handles
         # Either no tag at all, or one of the well-known mutable tag names.
         if image.tag:
-            evidence = f"image: {image.raw}"
+            evidence = image.evidence
             description = (
-                f"Image `{image.name}:{image.tag}` uses a mutable tag — the "
+                f"Image `{image.repository}:{image.tag}` uses a mutable tag: the "
                 f"publisher can re-point `{image.tag}` to different content "
                 "at any time. This is the supply-chain attack surface named "
                 "by OWASP CICD-SEC-3 (Dependency Chain Abuse) and exploited "
                 "in the March 2025 tj-actions/changed-files incident."
             )
-            remediation_image = f"{image.name}:<version>"
+            remediation_image = f"{image.repository}:<version>"
         else:
-            evidence = f"image: {image.raw}"
+            evidence = image.evidence
             description = (
-                f"Image `{image.name}` is referenced without a tag — Docker "
+                f"Image `{image.repository}` is referenced without a tag. Docker "
                 "treats this as `:latest`, which is mutable. The publisher "
                 "can re-point `latest` to different content at any time."
             )
-            remediation_image = f"{image.name}:<version>"
+            remediation_image = f"{image.repository}:<version>"
         findings.append(Finding(
             id=_finding_id("SCA-PIN-002"),
             rule_id="SCA-PIN-002",
@@ -387,11 +387,11 @@ def rule_sca_pin_002(
             location=image.location,
             evidence=evidence,
             remediation=(
-                f"Pin `{image.name}` to a specific version, ideally with a "
+                f"Pin `{image.repository}` to a specific version, ideally with a "
                 "digest. Resolve the current digest with `docker pull "
-                f"{image.name}:<version> && docker inspect "
-                f"{image.name}:<version> --format '{{{{.Id}}}}'`, then update "
-                f"the pipeline to `image: {remediation_image}@sha256:<digest>`. "
+                f"{image.repository}:<version> && docker inspect "
+                f"{image.repository}:<version> --format '{{{{.Id}}}}'`, then write "
+                f"`{remediation_image}@sha256:<digest>` {image.pin_target}. "
                 "Automate digest updates with Renovate or Dependabot's docker "
                 "ecosystem so you stay current without re-introducing a "
                 "mutable reference."
@@ -623,7 +623,7 @@ def rule_sca_eos_001(
             category=Category.SUPPLY_CHAIN,
             location=image.location,
             evidence=(
-                f"image: {image.raw}  (cycle {cycle_id}, "
+                f"{image.evidence}  (cycle {cycle_id}, "
                 f"support ended {support_date}, EOL {eol_date})"
             ),
             remediation=(

@@ -106,6 +106,29 @@ class ImageReference:
     cycle_id: Optional[str] = None  # version-like prefix of tag (e.g. "3.9")
     digest: Optional[str] = None    # sha256 digest if pinned
     registry: Optional[str] = None  # explicit registry if given (e.g. "ghcr.io")
+    in_script: bool = False         # named by a command in a script, not by an `image:` key
+
+    @property
+    def repository(self) -> str:
+        """The reference without its tag and digest, as written:
+        `aquasec/trivy` for `aquasec/trivy:latest`. `name` is the last
+        part only (`trivy`), which is what the end-of-life data is keyed
+        on but is not something a user can pull."""
+        ref = self.raw.split("@", 1)[0]
+        head, sep, tail = ref.rpartition(":")
+        return head if sep and "/" not in tail else ref
+
+    @property
+    def evidence(self) -> str:
+        """How a finding shows this reference. A script image says so,
+        with the same words as the PIPE-001 family, so that the two
+        findings on one command read as one place."""
+        return f"script image: {self.raw}" if self.in_script else f"image: {self.raw}"
+
+    @property
+    def pin_target(self) -> str:
+        """Where the pinned reference goes, for remediation text."""
+        return "in the command that runs it" if self.in_script else "on the `image:` line"
 
     @property
     def is_digest_pinned(self) -> bool:
@@ -160,6 +183,37 @@ def extract_images(target: Union[Pipeline, Workflow, Jenkinsfile]) -> List[Image
     return []
 
 
+def _from_scripts(target: Union[Pipeline, Workflow, Jenkinsfile]) -> List[ImageReference]:
+    """Images that scripts run or pull (`docker run node:16 npm test`).
+
+    An out-of-support or unpinned image is the same weakness in a script
+    as on an `image:` line. Up to v0.12.1 only the `image:` lines were
+    read. Only literal references are found: see
+    `script_patterns.script_images`.
+
+    Locations follow the other script findings of the SCA rules:
+    `job[<name>].script`, `jobs.<id>.steps[<n>].run`,
+    `stage[<name>].steps.sh`."""
+    # Imported here: `script_scopes` needs the models, and the rule
+    # modules import this module for `MUTABLE_TAGS`.
+    from ..script_scopes import script_facts
+
+    def sca_location(location: str) -> str:
+        if isinstance(target, Workflow):
+            return f"{location}.run"
+        if isinstance(target, Jenkinsfile):
+            return f"{location}.sh"
+        return location if location.startswith("global.") else f"job[{location}].script"
+
+    out: List[ImageReference] = []
+    for location, image in script_facts(target).images:
+        ref = parse_image_reference(image, sca_location(location))
+        if ref:
+            ref.in_script = True
+            out.append(ref)
+    return out
+
+
 def _extract_from_pipeline(p: Pipeline) -> List[ImageReference]:
     """GitLab CI: every Job has an optional `image` field, and the
     pipeline can set one for all jobs (top level or under `default:`)."""
@@ -176,6 +230,7 @@ def _extract_from_pipeline(p: Pipeline) -> List[ImageReference]:
             ref = parse_image_reference(img, f"job[{job.name}].image")
             if ref:
                 out.append(ref)
+    out.extend(_from_scripts(p))
     return out
 
 
@@ -203,6 +258,7 @@ def _extract_from_workflow(wf: Workflow) -> List[ImageReference]:
                     ref = parse_image_reference(svc_image, f"job[{job.id or job.name}].services.{sname}")
                     if ref:
                         out.append(ref)
+    out.extend(_from_scripts(wf))
     return out
 
 
@@ -226,4 +282,5 @@ def _extract_from_jenkinsfile(jf: Jenkinsfile) -> List[ImageReference]:
                 )
                 if ref:
                     out.append(ref)
+    out.extend(_from_scripts(jf))
     return out

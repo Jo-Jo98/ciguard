@@ -103,6 +103,7 @@ class GitHubActionsParser:
             if not isinstance(s, dict):
                 continue
             steps.append(Step(
+                id=self._opt_str(s.get("id")),
                 name=self._opt_str(s.get("name")),
                 run=self._opt_str(s.get("run")),
                 uses=self._opt_str(s.get("uses")),

@@ -1,0 +1,71 @@
+# The baseline release pipeline with every rule-gap weakness added.
+# The rule catalog is harvested from this file. See README.md.
+default:
+  image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+  tags: [platform-build]
+
+stages:
+  - build
+  - check
+  - store
+  - release
+
+# RUN-002: Docker-in-Docker for every job, declared once at the top.
+services:
+  - docker:dind
+
+variables:
+  IMAGE: registry.example.com/shop/web
+  # RUN-004: the Docker daemon listens with no TLS.
+  DOCKER_TLS_CERTDIR: ""
+
+build_image:
+  stage: build
+  script:
+    - buildah build --tag "$IMAGE:$CI_COMMIT_SHA" .
+    - buildah push "$IMAGE:$CI_COMMIT_SHA" oci-archive:shop-image.tar
+    - sha256sum shop-image.tar > shop-image.tar.sha256
+  artifacts:
+    paths:
+      - shop-image.tar
+      - shop-image.tar.sha256
+    expire_in: 1 day
+
+unit_tests:
+  stage: check
+  script:
+    - sha256sum -c shop-image.tar.sha256
+    - ./tests/check_site.sh shop-image.tar
+  # PIPE-006: a failed test does not stop the pipeline.
+  allow_failure: true
+
+scan_image:
+  stage: check
+  script:
+    # PIPE-001: a tool image inside a script, not fixed to a version.
+    - docker run --rm aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL --input shop-image.tar
+  # PIPE-005: a failed scan does not stop the pipeline.
+  allow_failure: true
+
+store_image:
+  stage: store
+  script:
+    - sha256sum -c shop-image.tar.sha256
+    # IAM-004: the registry password is a command-line argument.
+    - docker login registry.example.com -u ci -p $REGISTRY_PASSWORD
+    # ART-004: the image is pushed with the tag latest only.
+    - buildah push oci-archive:shop-image.tar "$IMAGE:latest"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+release_production:
+  stage: release
+  tags: [platform-deploy]
+  environment:
+    name: production
+  script:
+    # PIPE-007: the SSH client accepts any server that answers.
+    - ssh -o StrictHostKeyChecking=no deploy@shop.example.com "docker pull $IMAGE:latest && docker restart shop"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual

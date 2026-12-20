@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from ..models.jenkinsfile import (
+    _INPUT_STEP_RE,
     Agent,
     EnvBinding,
     Jenkinsfile,
@@ -564,6 +565,11 @@ def _parse_stage_body(name: str, body: str) -> Stage:
     if when_blk:
         _, bs, be = when_blk
         stage.when = body[bs:be].strip()
+    # `input` directive: the stage waits for a person before it runs
+    input_blk = _extract_block(body, "input")
+    if input_blk:
+        _, bs, be = input_blk
+        stage.input = body[bs:be].strip()
     # Steps
     steps_blk = _extract_block(body, "steps")
     if steps_blk:
@@ -832,6 +838,13 @@ def _parse_node_body_stages(body: str, agent: Agent) -> List[Stage]:
         inner = body[open_brace + 1:close_brace]
         stage = Stage(name=name, agent=agent)
         stage.steps = _parse_steps_body(inner)
+        # A Scripted pipeline can ask for approval between two stages
+        # (`input message: 'Deploy?'`). Statements there belong to no
+        # stage, so the question is recorded on the stage that it comes
+        # before, which is the stage it holds back.
+        asked = _INPUT_STEP_RE.search(_strip_groovy_comments(body[i:m.start()]))
+        if asked:
+            stage.input = asked.group(0).strip()
         stages.append(stage)
         i = close_brace + 1
     if not stages:

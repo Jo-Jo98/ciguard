@@ -104,6 +104,8 @@ class GitLabCIParser:
         pipeline.variables = self._parse_variables(data.get("variables", {}))
         pipeline.image = self._parse_image(pipeline_wide("image"))
         pipeline.services = self._parse_services(pipeline_wide("services") or [])
+        pipeline.service_variables = self._parse_service_variables(pipeline_wide("services"))
+        pipeline.service_args = self._parse_service_args(pipeline_wide("services"))
         pipeline.before_script = self._coerce_script(pipeline_wide("before_script") or [])
         pipeline.after_script = self._coerce_script(pipeline_wide("after_script") or [])
         pipeline.cache = data.get("cache")
@@ -190,6 +192,34 @@ class GitLabCIParser:
                     result.append(name)
         return result
 
+    def _parse_service_args(self, services: Any) -> List[str]:
+        """The `command:` and `entrypoint:` words of all services. A
+        `docker:dind` service is told to run without TLS this way
+        (`command: ["--tls=false"]`)."""
+        words: List[str] = []
+        if isinstance(services, list):
+            for service in services:
+                if not isinstance(service, dict):
+                    continue
+                for key in ("entrypoint", "command"):
+                    value = service.get(key)
+                    if isinstance(value, str):
+                        words.append(value)
+                    elif isinstance(value, list):
+                        words.extend(str(v) for v in value)
+        return words
+
+    def _parse_service_variables(self, services: Any) -> Dict[str, str]:
+        """Variables set on the services themselves, all services
+        together. `DOCKER_TLS_CERTDIR` for a `docker:dind` service is
+        often set here and not under the job's `variables:`."""
+        merged: Dict[str, str] = {}
+        if isinstance(services, list):
+            for service in services:
+                if isinstance(service, dict) and isinstance(service.get("variables"), dict):
+                    merged.update(self._parse_variables(service["variables"]))
+        return merged
+
     def _parse_includes(self, include: Any) -> List[Dict[str, Any]]:
         """Normalise all include forms into a list of dicts."""
         if include is None:
@@ -218,6 +248,8 @@ class GitLabCIParser:
         job.stage = data.get("stage", "test")
         job.image = self._parse_image(data.get("image"))
         job.services = self._parse_services(data.get("services", []))
+        job.service_variables = self._parse_service_variables(data.get("services"))
+        job.service_args = self._parse_service_args(data.get("services"))
         job.script = self._coerce_script(data.get("script", []))
         job.before_script = self._coerce_script(data.get("before_script", []))
         job.after_script = self._coerce_script(data.get("after_script", []))

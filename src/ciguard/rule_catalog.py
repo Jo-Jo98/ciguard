@@ -142,6 +142,11 @@ def _build_catalog(fixtures_dir: Path = _FIXTURES_DIR) -> Dict[str, RuleSpec]:
         (fixtures_dir / "jenkins" / "bad_jenkinsfile.Jenkinsfile",       "jenkins",        False),
         (fixtures_dir / "jenkins" / "bad_node_scripted.Jenkinsfile",     "jenkins",        False),
         (fixtures_dir / "jenkins" / "shared_library_call.Jenkinsfile",   "jenkins",        False),
+        # One release pipeline for each platform with the weaknesses that
+        # the rule-gap rules report (see tests/fixtures/rule_gaps/README.md).
+        (fixtures_dir / "rule_gaps" / "weak.gitlab-ci.yml",              "gitlab-ci",      False),
+        (fixtures_dir / "rule_gaps" / "weak-workflow.yml",               "github-actions", False),
+        (fixtures_dir / "rule_gaps" / "weak.Jenkinsfile",                "jenkins",        False),
     ]
 
     # SCA pass — runs the engine with SCA enabled in offline mode against

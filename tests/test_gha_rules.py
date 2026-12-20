@@ -170,7 +170,7 @@ class TestEngineDispatch:
             )
 
     def test_gha_rules_registry_count(self):
-        assert len(GHA_RULES) == 15
+        assert len(GHA_RULES) == 21
 
 
 # ---------------------------------------------------------------------------

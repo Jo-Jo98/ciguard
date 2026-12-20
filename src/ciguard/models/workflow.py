@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 class Step(BaseModel):
     """A single step inside a job. Either `run` (shell) or `uses` (action ref)."""
+    id: Optional[str] = None               # `id:`, used by later steps as `steps.<id>`
     name: Optional[str] = None
     run: Optional[str] = None              # shell script body
     uses: Optional[str] = None             # action reference, e.g. "actions/checkout@v4"
@@ -33,6 +34,12 @@ class Step(BaseModel):
     continue_on_error: Optional[Union[bool, str]] = Field(default=None, alias="continue-on-error")
 
     model_config = {"populate_by_name": True, "extra": "ignore"}
+
+    def ignores_failure(self) -> bool:
+        """True when the file says outright that a failure of this step
+        does not fail the job. An expression is not counted: its value is
+        not known until the run."""
+        return self.continue_on_error is True
 
     def is_action(self) -> bool:
         return self.uses is not None
@@ -85,6 +92,11 @@ class Job(BaseModel):
     def is_reusable_workflow_call(self) -> bool:
         """True if this job calls a reusable workflow (jobs.<id>.uses)."""
         return self.uses is not None
+
+    def ignores_failure(self) -> bool:
+        """True when the file says outright that a failure of this job
+        does not fail the workflow run. An expression is not counted."""
+        return self.continue_on_error is True
 
     def runner_labels(self) -> List[str]:
         """The runner labels of `runs-on`, whichever form it is written
