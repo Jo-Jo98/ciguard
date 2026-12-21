@@ -77,7 +77,7 @@ jobs:
         # `manifest unknown` on `docker pull` — the v0.9.3 second-retry
         # failure mode. Resync with `gh api repos/pypa/gh-action-pypi-publish/
         # git/refs/heads/release/v1` after a major.
-        uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b  # release/v1 HEAD as of 2026-04-28
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1 HEAD as of 2026-04-28
 
   ghcr:
     name: Build & push container image to GHCR
