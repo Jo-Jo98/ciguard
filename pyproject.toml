@@ -54,7 +54,7 @@ mcp = [
     # the `Server.list_tools()` / `call_tool()` decorators this server is
     # built on, so `ciguard mcp` fails to start on it. Lift the cap when the
     # server is ported.
-    "mcp>=1.0,<2",
+    "mcp>=1.0,<3",
 ]
 fuzz = [
     # Coverage-guided Python fuzzer. Used by tests/fuzz/fuzz_parsers.py and
