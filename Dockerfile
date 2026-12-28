@@ -1,4 +1,4 @@
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 LABEL org.opencontainers.image.title="ciguard"
 LABEL org.opencontainers.image.description="Static security auditor for CI/CD pipelines"
